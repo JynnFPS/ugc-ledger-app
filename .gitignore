@@ -1,2 +1,18 @@
+# Ledger data and secrets never belong in the repo
+data*.json
+*.db
+*.db-*
+.env
+.env.*
+
+# Generated
+build.log
+shots/
+tests/shots/
+__pycache__/
+*.app
 .DS_Store
+
+# What package.sh makes
+dist/
 *.dmg

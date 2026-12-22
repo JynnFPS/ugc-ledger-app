@@ -1,0 +1,84 @@
+# A video's page, today's slots, review, hooks, clips from the phone and the accent color. Run: python3 tests/pagetest.py
+import asyncio, datetime, json, pathlib
+exec(pathlib.Path(__file__).with_name("deeptest.py").read_text().split("async def main():")[0])
+IG = "17841400000000001"
+def day(n): return (datetime.date.today() + datetime.timedelta(days=n)).isoformat()
+part = lambda n: {"score": n, "why": "ok"}
+G = {"score": 6, "verdict": "Slow <b>start</b>", "hook": part(8), "soundOff": part(5), "pace": part(7), "rules": part(6), "fixes": ["Cut the first second"], "caption": "cap", "at": day(0), "heard": True}
+POSTS = [{"id": f"p{i}", "campaignId": "c1", "title": f"Physics <i>hook</i> {i}", "platform": "Instagram", "postedOn": day(-i - 9), "views": 1000 * (i + 1), "url": f"https://www.instagram.com/reel/ABC{i}x/", "history": [{"d": day(-i - 8), "v": 500 * (i + 1)}, {"d": day(-1), "v": 1000 * (i + 1)}]} for i in range(7)] + [{"id": "big", "campaignId": "c1", "title": "Big one", "platform": "Instagram", "postedOn": day(-8), "views": 40000, "url": "https://www.instagram.com/reel/BIGx/", "history": [{"d": day(-7), "v": 30000}, {"d": day(-1), "v": 40000}]}]
+vid = lambda i, **k: {"id": i, "campaignId": "c1", "title": i, "raw": f"/ed/Ahab/raw/{i}.mov", "out": f"/ed/Ahab/finished/{i}_v1.mp4", "made": day(0), "secs": 20, **k}
+DATA = {"version": 2, "campaigns": [{"id": "c1", "name": "Ahab", "status": "active", "base": 20, "tiers": [{"v": 50000, "b": 30}], "postsPerDay": 3, "platforms": ["Instagram", "TikTok"], "accounts": ["instagram:" + IG], "folder": "Ahab", "handles": {"TikTok": "@me"}}, {"id": "c2", "name": "Glow", "status": "active", "platforms": ["TikTok"]}], "posts": POSTS,
+        "studio": [vid("one", grade=G), vid("two"), vid("gone", posted=day(-8), postId="big", grade=G, hook="Wait for it")], "settings": {"editorRoot": "/ed"}}
+
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(); ctx, pg, errs = await new_page(b, DATA); pg.set_default_timeout(6000)
+        ops = lambda op: pg.evaluate("op => window.__MSGS__.filter(m => m.tool && m.tool.op === op).map(m => m.tool)", op)
+        async def tell(e): await pg.evaluate("e => ledgerTool(e)", e); await pg.wait_for_timeout(60)
+        txt = lambda sel: pg.locator(sel).inner_text(); st = lambda i: pg.evaluate("i => S.studio.find(v => v.id === i)", i); ev = pg.evaluate
+        await tell({"kind": "editorCheck", "claude": "/x", "skill": True, "root": True})
+        check("opening the app saves nothing", await ev("window.__MSGS__.filter(m => m.save).length") == 0)
+        # a video's page
+        await go(pg, "posts"); await pg.click(".prow[data-post=big] [data-vpage]"); t = await txt("#page")
+        check("a title opens its page", "Big one" in t and "40K" in t and await pg.locator(".tab[data-view=analytics].active").count() == 1, t[:300])
+        check("…with its usual, hook and grade", "x your usual" in t and "Wait for it" in t and "6/10" in t.replace("\n", "") and "Slow <b>start</b>" in t, t)
+        check("…its days, next bonus and way out", await pg.locator("#vpChart .bar").count() >= 2 and "10K views to go" in t and await pg.locator(".vp a[href*=BIGx]").count() >= 1, t)
+        w = (await ops("studioWatch")); check("…and the edit itself", len(w) == 1 and w[0]["path"].endswith("gone_v1.mp4"), w)
+        await tell({"kind": "studio", "id": "gone", "type": "watch", "asked": w[0]["path"], "url": "data:video/mp4;base64,AAAA"}); check("the file is loaded once", (await pg.get_attribute("#vpVid", "src") or "").startswith("blob:"))
+        await ev("document.getElementById('vpVid').dataset.mark = 'same'; softRender()"); check("a sync doesn't restart it", await pg.get_attribute("#vpVid", "data-mark") == "same" and len(await ops("studioWatch")) == 1)
+        await pg.click(".head [data-go=posts]"); check("Back goes where you were", await ev("view") == "posts")
+        await pg.click(".prow[data-post=p1] .r >> nth=0"); check("the row opens it too", await ev("view + vp.id") == "videop1" and "Physics <i>hook</i> 1" in await txt("#page"))
+        await ev("S.posts = S.posts.filter(p => p.id !== 'p1'); render()"); check("a deleted one goes back to the list", await ev("view") == "posts")
+        await pg.click(".tab[data-view=overview]"); await pg.click(".newest [data-vpage]"); check("Home's videos open the page", await ev("view") == "video" and "Back to Home" in await txt(".head"))
+        # today
+        await pg.click(".tab[data-view=studio]"); t = await txt(".td"); check("today: what's owed", "0 of 3 posted today" in t and await pg.locator(".td-i.open").count() == 3 and "Glow" not in t, t)
+        await pg.click(".td-i.open >> nth=0"); await tell({"kind": "studioFiles", "files": [{"token": "T", "name": "a.mov"}]}); check("a slot fills in the campaign", await pg.input_value("#mForm [name=cid]") == "c1" and "For today" in await txt("#modal")); await pg.click("#mOk"); await pg.wait_for_timeout(50)
+        a = (await ops("studioAdd"))[0]; await tell({"kind": "studio", "id": a["id"], "type": "added", "path": "/ed/Ahab/raw/a.mov"}); check("…and takes the slot", (await st(a["id"]))["day"] == day(0) and await pg.locator(".td-i.open").count() == 2)
+        box = await pg.locator(".td-i.open >> nth=1").bounding_box(); x, y = box["x"] + 20, box["y"] + 20; await ev("([x, y]) => ledgerHover(true, x, y)", [x, y]); check("dragging over a slot lights it", await pg.locator(".td-i.open.over").count() == 1 and await ev("getComputedStyle(document.body, '::after').content") == "none")
+        await ev("ledgerHover(false, 0, 0)"); await tell({"kind": "studioFiles", "files": [{"token": "T2", "name": "b.mov"}, {"token": "T3", "name": "c.mov"}, {"token": "T4", "name": "d.mov"}], "x": x, "y": y}); await pg.fill("#mForm [name=note]", "hi"); await pg.click("#mOk")
+        for q in (await ops("studioAdd"))[1:]: await tell({"kind": "studio", "id": q["id"], "type": "added", "path": f"/ed/Ahab/raw/{q['token']}.mov"})
+        check("several dropped fill the slots that are left", await ev("S.studio.filter(v => v.day).length") == 3 and await pg.locator(".td-i.open").count() == 0)
+        await tell({"kind": "studioFiles", "files": [{"token": "T9", "name": "z.mov"}], "x": 5, "y": 5}); check("a drop elsewhere isn't for today", "For today" not in await txt("#modal")); await pg.click("#mCancel")
+        await ev("camp('c1').slotTimes = ['23:58']; camp('c1').slotDays = [0,1,2,3,4,5,6]; S.studio = S.studio.filter(v => !v.day); render()"); late = datetime.datetime.now().strftime("%H:%M") >= "23:48"
+        check("a set posting time shows on its slot", late or "11:58" in await txt(".td-i.open >> nth=0")); await ev("S.studio[0].aim = slotMs(today(), '23:58'); S.studio[0].day = today()"); check("a slot that's taken isn't offered twice", late or await ev("iso(new Date(nextSlot('c1'))) > today()")); await ev("camp('c1').slotTimes = []; S.studio[0].aim = 0; S.studio[0].day = ''; render()")
+        # review
+        check("Review counts what's waiting", "Review 2 videos" in await txt(".head")); await pg.click("[data-act=review]"); t = await txt("#rev"); check("review: full screen, first of two", "1 of 2" in t and "Slow <b>start</b>" in t and await pg.locator(".rv-o.ig").count() == 1, t)
+        await pg.click("[data-rv=app][data-x=TikTok]"); check("…as it looks in TikTok", await pg.locator(".rv-o.tt").count() == 1 and "@me" in await txt(".rv-o"))
+        await pg.fill("#rvCap", "New caption"); await pg.keyboard.press("a"); check("typing in the caption isn't a shortcut", await pg.input_value("#rvCap") == "New captiona" and not (await st("one"))["ok"])
+        await pg.locator("#rvCap").blur(); await ev("rv.frames.set(rvV().out, [[2.5, 'data:image/png;base64,AA'], [7.5, 'data:image/png;base64,AA']]); rvSide(true)"); await pg.click("#rvCov [data-x='7.5']"); v = await st("one"); c = (await ops("studioCover"))[-1]
+        check("a cover is a moment you pick", v["cover"] == 7.5 and c["at"] == 7.5 and await pg.locator("#rvCov [aria-pressed=true]").get_attribute("data-x") == "7.5", (v["cover"], c))
+        await pg.keyboard.press("f"); check("F opens the fixes, ready to send", "Cut the first second" in await pg.input_value("#rvFix")); await pg.keyboard.press("Escape"); check("Escape only closes that", await ev("rv.on && !rv.fix"))
+        await ev("document.getElementById('rev').focus()"); await pg.keyboard.press("a"); check("A approves and moves on", (await st("one"))["ok"] and "2 of 2" in await txt("#rev") and (await st("one"))["caption"] == "New captiona")
+        await pg.keyboard.press("f"); await pg.fill("#rvFix", "Bigger title"); await pg.click("[data-rv=send]"); check("Fix goes to the editor", "Bigger title" in (await st("two"))["ask"] or "Bigger title" in json.dumps(await ops("edit"))); t = await txt("#rev"); check("the end says where things stand", "approved 1 video" in t and "ready for a time" in t, t)
+        await pg.click("[data-rv=close]"); check("closing goes back to Studio", await pg.locator("#rev").is_hidden() and await ev("view") == "studio")
+        await ev("dmInfo.x = 1; S.settings.dmUrl = 'https://dm.example.com'; vids.pub = {accounts: [{ig_id: '%s', ok: true}], error: ''}; sendPost(S.studio.find(v => v.id === 'one'), Date.now() + 9e6)" % IG); check("posting sends the cover", (await ops("pubSend"))[0]["cover"] == 7500); await ev("S.studio.find(v => v.id === 'one').job = null; S.studio.find(v => v.id === 'one').when = 0; S.studio.find(v => v.id === 'one').auto = false; render()")
+        # hooks
+        await ev("openVideo('one')"); await pg.click("#vd [data-vdo=hooks]"); check("hooks wait for the pieces", "Opening the video's pieces" in await txt("#modal"))
+        T = [{"id": "t1", "text": "POV: physics\nmakes sense", "start": 0, "end": 60, "size": 73, "x": 540, "y": 1160}, {"id": "t2", "text": "small", "start": 5, "end": 20, "size": 40}, {"id": "t3", "text": "Later on", "start": 90, "end": 120, "size": 70}]
+        await tell({"kind": "timeline", "id": "one", "type": "has", "files": [], "texts": T}); q = (await ops("ask"))[-1]; check("Claude is asked for three, knowing the video", "POV: physics makes sense" in q["prompt"] and "Later on" in q["prompt"] and await pg.input_value("#hkWhich") == "t1", q)
+        await tell({"kind": "ask", "id": q["id"], "data": {"hooks": ["Stop reading the book before exams", "b", "c"]}}); check("they're yours to change, broken to fit", await pg.input_value("#hk0") == "Stop reading\nthe book\nbefore exams", await pg.input_value("#hk0"))
+        await pg.fill("#hk1", ""); await pg.click("[data-hk=make]"); h = (await ops("tlHooks"))[0]; check("empty ones are left out", h["hooks"] == ["Stop reading\nthe book\nbefore exams", "c"] and h["text"] == "t1", h)
+        await tell({"kind": "timeline", "id": "one", "type": "hook", "n": 0, "progress": .5}); check("progress shows", "Making video 1, 50%" in await txt("#modal")); await tell({"kind": "timeline", "id": "one", "type": "hook", "n": 0, "path": "/ed/Ahab/finished/one_v1_hookA.mp4"}); await tell({"kind": "timeline", "id": "one", "type": "hook", "n": 1, "text": "SAFE ZONE FAIL: x touches red"}); await tell({"kind": "timeline", "id": "one", "type": "hook", "n": 2, "done": True})
+        L = await ev("S.studio.filter(v => v.group)"); check("a new video per hook, kept together", len(L) == 2 and L[1]["hook"] == "Stop reading the book before exams" and L[1]["group"] == "one" and L[1]["caption"] == "New captiona" and not L[1]["ok"], L)
+        check("one that failed says why", "Hook C wasn't made: it's too big" in await txt("#modal") and await pg.input_value("#hk0") == "" and await pg.input_value("#hk2") == "c"); await pg.click("[data-hk=close]"); await ev("openReview('one', true)"); check("side by side", await pg.locator("#rev figure").count() == 2 and "Stop reading" in await txt("#rev")); await pg.keyboard.press("Escape")
+        await ev("const [a, z] = S.studio.filter(v => v.group); S.studio.find(v => v.id === 'gone').postId = ''; a.postId = 'p2'; z.postId = 'big'; a.posted = z.posted = addDays(today(), -8); openPage('big')"); check("the winner is named", (await txt(".gr")).count("Winning") == 1 and "40K views\nWinning" in (await txt(".gr")).replace(" Winning", "\nWinning"), await txt(".gr"))
+        await ev("S.studio.push({...S.studio[1], id: 'np', title: 'np', group: '', out: '/ed/np.mp4', grade: null, job: null, ok: false, when: 0, posted: ''}); vids.queue = []; tool.running.clear(); view = 'studio'; render(); openVideo('np')"); await pg.click("#vd [data-vdo=hooks]"); await tell({"kind": "timeline", "id": "np", "type": "has", "files": [], "texts": []}); check("no pieces: says so", "pieces weren't saved" in await txt("#modal")); await pg.click("[data-hk=close]")
+        # phone
+        check("phone clips are off until you say so", len(await ops("phoneLook")) == 0 and "AirDrop" in await txt(".ph")); await pg.click("[data-act=phoneOn]"); check("Turn on starts looking", len(await ops("phoneLook")) == 1)
+        F = {"kind": "phoneClips", "files": [{"token": "A", "name": "IMG_1.MOV", "key": "IMG_1.MOV|1"}, {"token": "B", "name": "IMG_2 <b>.MOV", "key": "IMG_2|2"}]}
+        await tell(F); await tell(F); check("new clips are offered, told once", "2 new clips from your phone" in await txt(".ph") and "IMG_2 <b>.MOV" in await txt(".ph") and await ev("window.__MSGS__.filter(m => m.notify && m.notify.title.includes('from your phone')).length") == 1)
+        await pg.click("[data-act=phoneNo]"); await tell(F); check("Not now stays gone", await pg.locator(".ph").count() == 0); await pg.click("#toastUndo"); check("…with an undo", await pg.locator(".ph").count() == 1)
+        n = len(await ops("studioAdd")); await pg.click("[data-act=phoneAdd]"); await pg.click("#mOk"); await tell(F); check("adding them uses the usual form, once", len(await ops("studioAdd")) == n + 2 and await pg.locator(".ph").count() == 0); await tell({"kind": "phoneClips", "error": "Not allowed <b>"}); check("no access: says how to fix it", "Not allowed <b>" in await txt(".ph"))
+        # accent
+        css = lambda k: ev("k => getComputedStyle(document.documentElement).getPropertyValue(k).trim()", k); await pg.click(".tab[data-view=settings]"); base = await css("--purple"); await pg.click("[data-accent='#C2501B']")
+        check("an accent color applies and is saved", (await css("--purple")).upper() == "#C2501B" and (await S(pg))["settings"]["accent"] == "#C2501B" and base.upper() == "#5E6AD2"); await ev("setTheme('dark')"); check("…and shifts for dark", (await css("--purple")).upper() not in ("#C2501B", "#5E6AD2")); await ev("setTheme('light')")
+        bad = await ev("""() => { const out = []; for (const h of ['#FFFF00', '#000000', '#FFFFFF', '#00FF88', '#5E6AD2', '#FF0000', ...ACCENTS.map(a => a[0]).filter(Boolean)]) for (const d of [false, true]) { const v = accentVars(h, d), p = d ? [16,17,20] : [255,255,255], x = [contrast(rgbOf(v['--purple']), p), contrast(rgbOf(v['--on-accent']), rgbOf(v['--purple'])), contrast(rgbOf(v['--lav-ink']), rgbOf(v['--lav-bg']))]; if (x[0] < 2.9 || x[1] < 3.3 || x[2] < 4.4) out.push([h, d, x]); } return out; }"""); check("any color stays readable, light and dark", not bad, bad)
+        await ev("const e = document.getElementById('accentOwn'); e.value = '#12a07b'; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change'))"); check("your own color too", (await S(pg))["settings"]["accent"] == "#12A07B" and await pg.locator(".acc-own.on").count() == 1); await pg.click("[data-accent='']"); check("the default goes back exactly", (await css("--purple")).upper() == "#5E6AD2" and await ev("document.documentElement.style.length") == 0)
+        x = await ev("normalize({settings: {accent: 'red;}', phoneClips: 'x'}, phoneDone: [1, 'a'], studio: [{id: 'q', out: '/a', cover: -4, day: 'x', aim: 5, group: '<x>'}]})"); q = x["studio"][0]; check("bad data is cleaned", x["settings"]["accent"] == "" and x["settings"]["phoneClips"] is False and x["phoneDone"] == ["a"] and [q["cover"], q["day"], q["aim"], q["group"]] == [0, "", 0, ""], q)
+        d = await ev("JSON.stringify(normalize(JSON.parse(JSON.stringify(S))).studio) === JSON.stringify(normalize(normalize(JSON.parse(JSON.stringify(S)))).studio)"); check("it survives saving and opening", d)
+        for w in (1320, 820):
+            await pg.set_viewport_size({"width": w, "height": 700})
+            for js in ("view = 'studio'; render()", "openPage('big')", "view = 'settings'; render()"): await ev(js); check(f"no sideways scroll at {w}: {js[:16]}", await ev("document.querySelector('#main').scrollWidth <= document.querySelector('#main').clientWidth + 1"))
+        errs = [e for e in errs if "ERR_" not in e]; check("no page errors", not errs, errs); await ctx.close(); await b.close()
+    bad = [r for r in results if not r[0]]; print(f"\n{len(results) - len(bad)}/{len(results)} passed")
+asyncio.run(main())

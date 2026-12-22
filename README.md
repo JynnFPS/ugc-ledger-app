@@ -26,4 +26,19 @@ The app's Home page lists what to set up. You can start with just a campaign, or
 
 Your campaigns and earnings are kept on your Mac, and sign-ins are kept in its Keychain. If you connect your own server, a small summary for the phone page is sent there. You can turn that off in Settings.
 
+## Building it yourself
+
+The code here is version 2.19.2, which is newer than the 2.11 download above. To run it, you need a Mac with macOS 13 or newer and Apple's Command Line Tools (the installer offers them if they're missing).
+
+```
+git clone https://github.com/JynnFPS/ugc-ledger-app.git
+cd ugc-ledger-app
+bash install.sh
+```
+
+That builds the app and puts it in `~/Applications`. The app is one web page (`index.html`) in a small Swift window. [GUIDE.md](GUIDE.md) explains every page, how earnings are worked out, and which file does what.
+
+- **Auto-DM server:** [JynnFPS/auto-dm](https://github.com/JynnFPS/auto-dm)
+- **Video editor used by Studio:** [JynnFPS/ugc-editor](https://github.com/JynnFPS/ugc-editor), which runs through Claude Code
+
 Made by [@jynnscales](https://www.instagram.com/jynnscales/).

@@ -1,0 +1,96 @@
+# The DMs page: results and automations. Run: python3 tests/dmtest.py
+import asyncio, json, pathlib
+exec(pathlib.Path(__file__).with_name("deeptest.py").read_text().split("async def main():")[0]); exec(pathlib.Path(__file__).with_name("dmdata.py").read_text())
+
+# Some pages live inside another one now: All videos in Videos, the chats in Studio.
+INSIDE = {"posts": ("analytics", "[data-tabs] [data-go=posts]"), "editing": ("studio", "#bEditing")}
+async def go(pg, v):
+    home, inner = INSIDE.get(v, (v, ""))
+    if await pg.locator("#edBack").is_visible(): await pg.click("#edBack")
+    await pg.click(f".tab[data-view={home}]")
+    if inner and await pg.evaluate("view") != v: await pg.click(inner)
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch()
+        ctx, pg, errs = await new_page(b, LEDGERDATA)
+        ops = lambda op: pg.evaluate("op => window.__MSGS__.filter(m => m.tool && m.tool.op === op).map(m => m.tool)", op)
+        txt = lambda sel: pg.locator(sel).inner_text()
+        async def tell(e): await pg.evaluate("e => ledgerTool(e)", e); await pg.wait_for_timeout(40)
+        tab = lambda t: pg.click(f"[data-tabs] [data-t={t}]")
+        F = '[data-au="rules.0.reply"]'
+        # ready before you click
+        await tell({"kind": "dmLedger", "accounts": LEDGER, "setup": "done", "shares": True})
+        r = await ops("dmRead"); check("everything is fetched before the page is opened", {x["what"] for x in r} == set(ANSWERS) and all(x["url"] == DMHOST for x in r), r)
+        await answer(pg); n = len(await ops("dmRead")); await go(pg, "dms")
+        check("clicking DMs shows it at once, asking nothing again", "1,496" in await txt("#page") and "Getting" not in await txt("#page") and len(await ops("dmRead")) == n)
+        check("nothing covers the window", not await ops("dmView"))
+        check("sidebar dot is on", await pg.locator("#bDm.on").count() == 1 and await pg.locator("#bDm.bad").count() == 0)
+        # results
+        t = await txt("#page"); check("results: totals and changes", all(x in t for x in ["1,733", "1,284", "4,821", "+163", "+38", "Answering comments", "Glow"]), t)
+        check("results: comment to tap", "45%" in t and "1,161" in t and "84 sent" in t)
+        check("results: videos carry the ledger's names, no hashtags", "How I study physics in half the time" in await txt(".au-vids") and "#study" not in await txt(".au-vids") and "Glow" in await txt(".au-vids") and await pg.locator(".au-vids tbody tr").count() == 5)
+        check("results: rule names in plain words", "Asked to follow" in t and "Everyone else" in t and "follow-gate" not in t)
+        await pg.hover("#auChart .hit[data-i='6']"); check("results: a day's numbers on hover", "DMs sent" in await txt("#auChart .gtip") and "90" in await txt("#auChart .gtip"))
+        await pg.click("#auDays [data-d='30']"); a = (await ops("dmRead"))[-1]; check("results: 30 days asks for 30", a["what"] == "stats" and a["days"] == 30, a); await answer(pg); await pg.wait_for_timeout(40); check("…and draws them", await pg.locator("#auChart .hit").count() == 30)
+        await pg.evaluate("window.dispatchEvent(new Event('resize'))"); await pg.wait_for_timeout(200)
+        # only totals: no comments, replies or lists of people
+        check("two tabs, and nobody is named", await pg.locator("[data-tabs] button").all_inner_texts() == ["Results", "Automations"] and "Latest" not in await txt("#auBody") and "what app is that" not in await txt("#auBody"))
+        check("comments and people are never fetched", not [x for x in await ops("dmRead") if x["what"] in ("events", "leads")] and not await ops("inbox"))
+        # automations
+        await tab("rules"); check("automations: nothing to save yet", await pg.locator("#auSave").is_disabled() and not await pg.locator("#auUndo").is_visible())
+        t = await txt("#auPhone"); check("automations: preview follows the real order", "Follow @clips.daily first" in t and t.index("If they follow you") < t.index("Here's the link you asked for") and "{link}" not in t, t)
+        await pg.fill(F, "New words {link}"); check("typing shows in the preview, not saved yet", "New words" in await txt("#auPhone") and "Not saved yet" in await txt("#auState") and not await ops("dmSave"))
+        await pg.evaluate("au.asked.clear(); auNeed('rules')"); await answer(pg); check("a refresh never wipes what you typed", await pg.input_value(F) == "New words {link}")
+        await go(pg, "posts"); await go(pg, "dms"); await tab("rules"); check("…nor does leaving the page", await pg.input_value(F) == "New words {link}" and "Not saved yet" in await txt("#auState"))
+        await pg.select_option("#auAcc", IG2); await answer(pg); await pg.wait_for_timeout(40); check("the other account has its own", await pg.input_value(F) != "New words {link}" and "Glow" not in await txt("#auHead")); await pg.select_option("#auAcc", IG); check("…and yours is still there", await pg.input_value(F) == "New words {link}")
+        await pg.click("#auUndo"); check("Undo puts it back", "link you asked for" in await pg.input_value(F)); await pg.click("#toast button >> nth=0"); check("…and can be taken back", await pg.input_value(F) == "New words {link}")
+        await pg.fill('[data-au="rules.0.words"]', "link,  app , guide,"); await pg.click("#auSave"); await pg.click("#auSave", force=True); s = await ops("dmSave"); j = json.loads(s[0]["json"])
+        check("Save sends it once, words split", len(s) == 1 and s[0]["account"] == IG and j["rules"][0]["keywords"] == ["link", "app", "guide"] and j["rules"][0]["reply"] == "New words {link}" and j["publicReply"]["messages"] == ["Sent you a DM!", "Check your DMs"], j)
+        check("…only the settings this page edits", set(j) == {"link", "linkButton", "trackClicks", "tapReminder", "replyToAll", "followGate", "publicReply", "storyMention", "rules"} and set(j["rules"][0]) == {"id", "keywords", "reply", "postIds", "answerDms", "link", "replyB"}, list(j))
+        await tell({"kind": "dmSaved", "account": IG, "from": DMHOST, "error": "Rule <b>1</b> needs words"}); check("a refusal is said as text, nothing lost", "Rule <b>1</b> needs words" in await txt("#auWhy") and "Not saved" in await txt("#auState") and await pg.input_value(F) == "New words {link}" and await pg.locator("#auSave").is_enabled())
+        await pg.click("#auSave"); await pg.fill(F, "Typed while saving {link}"); await tell({"kind": "dmSaved", "account": IG, "from": DMHOST, "data": {**CONFIG, **j}}); check("words typed while it saves stay, still to save", await pg.input_value(F) == "Typed while saving {link}" and await pg.locator("#auSave").is_enabled() and not await pg.locator("#auWhy").is_visible())
+        await pg.click("#auSave"); j2 = json.loads((await ops("dmSave"))[-1]["json"]); await tell({"kind": "dmSaved", "account": IG, "from": DMHOST, "data": {**CONFIG, **j2}}); check("saved: says so, nothing left to save", "Saved" in await txt("#auState") and await pg.locator("#auSave").is_disabled(), await txt("#auState"))
+        await pg.fill(F, "After {link}"); check("you can go on typing after a save", await pg.locator("#auSave").is_enabled() and "After" in await txt("#auPhone")); await pg.click("#auUndo")
+        # rules
+        await pg.click("#auRule"); check("a new rule is ready to type in", await pg.evaluate("document.activeElement.dataset.au") == "rules.2.words"); await pg.click("[data-au-del='2']"); check("Remove takes it out", await pg.locator(".au-rule").count() == 2)
+        await pg.click(".au-rule >> nth=0 >> [data-au-open$=reels]"); await pg.check("[data-au-reel='0'] >> nth=2"); check("a rule can be for one video", "Only on 1 video" in await txt(".au-rule >> nth=0") and await pg.evaluate("auD().rules[0].postIds") == ["1800002"])
+        await pg.click(".au-rule >> nth=0 >> [data-au-open$=ab]"); check("A/B: the winner", "Version B is ahead" in await txt(".au-rule >> nth=0"))
+        await pg.uncheck("[data-au='trackClicks']"); check("reminders need counted taps", await pg.locator("[data-au='tapReminder.enabled']").is_disabled() and await pg.locator("[data-au='tapReminder.message']").count() == 0)
+        await pg.uncheck("[data-au='followGate.enabled']"); t = await txt("#auPhone"); check("preview without follow first", "If they follow you" not in t and "Get the link" in t)
+        # accounts
+        await pg.click("#auAdd"); await pg.wait_for_timeout(90); await modal_fill(pg, {"token": "EAAsecret"}); await pg.click("#mOk"); await pg.click("#mOk", force=True); a = await ops("dmToken"); check("a token is sent once", len(a) == 1 and a[0]["token"] == "EAAsecret")
+        await tell({"kind": "dmTokened", "error": "Which <b>account</b>?", "needId": True}); check("needs the ID: said there, cursor in the field", "Which <b>account</b>?" in await txt("#tokErr") and await pg.evaluate("document.activeElement.name") == "igId")
+        await pg.fill("#mForm [name=igId]", "17841400000000003"); await pg.click("#mOk"); await tell({"kind": "dmTokened", "account": "17841400000000003", "name": "new.one"}); check("added: opens its replies", await pg.evaluate("[au.acc, au.tab]") == ["17841400000000003", "rules"] and "@new.one" in await txt("#auHead") and await pg.locator("#modalWrap.open").count() == 0)
+        check("the token isn't kept", "EAAsecret" not in await pg.evaluate("JSON.stringify([S, [...au.data], au.list, au.said])") and "EAAsecret" not in await pg.evaluate("document.body.innerHTML"))
+        # trouble
+        await pg.select_option("#auAcc", IG2); await tab("results"); await pg.evaluate("au.asked.clear(); au.data.clear(); dms()"); await answer(pg, {"stats": {"__error": "The server <b>is</b> asleep"}}); check("no answer: says why, can try again", "The server <b>is</b> asleep" in await txt("#auBody") and await pg.locator("[data-au-again]").count() == 1)
+        await pg.click("[data-au-again]"); await answer(pg); await pg.wait_for_timeout(40); check("…and trying again works", "1,496" in await txt("#auBody"))
+        await pg.evaluate("a => { au.asked.clear(); auNeed('results'); }", 0); await answer(pg, {"stats": {"__error": "Offline"}}); check("a later failure keeps the last numbers", "Offline" in await txt("#auBody") and "1,496" in await txt("#auBody"))
+        await tell({"kind": "dmLedger", "accounts": [dict(LEDGER[0]), dict(LEDGER[1], health={"signedOut": "expired"})], "setup": "done", "shares": True}); check("signed out: said here with a fix, red dot", await pg.locator("#auFix").count() == 1 and "Needs a look" in await txt("#auHead") and await pg.locator("#bDm.bad").count() == 1, await txt("#auHead"))
+        await pg.click("#auFix"); check("Fix it asks for a new sign-in", (await ops("dmAdd"))[-1]["account"] == IG2)
+        before = await pg.evaluate("JSON.stringify([...au.data])"); await tell({"kind": "dmGot", "what": "stats", "key": f"{IG2}|stats:7", "account": IG2, "from": "https://old.example.com", "data": {"dmsSent": 5}}); await tell({"kind": "dmGot", "what": "constructor", "key": f"{IG2}|stats:7", "from": DMHOST, "data": {}}); check("answers from another server are dropped", await pg.evaluate("JSON.stringify([...au.data])") == before)
+        await pg.evaluate("au.asked.clear(); auNeed('results')"); await answer(pg, {"stats": {"dmsSent": "x", "posts": [None, 5, {"insights": "{bad", "permalink": "javascript:alert(1)"}], "topKeywords": "no", "dailyActivity": [None], "funnel": 3}}); check("a broken answer doesn't break the page", await pg.locator("#auBody .stats").count() == 1 and await pg.locator("#auBody a[href^=javascript]").count() == 0)
+        check("none of this went into your data file", await pg.evaluate("window.__MSGS__.filter(m => m.save).length") == 0)
+        await pg.evaluate("S.settings.dmUrl = ''; commit(); dms()"); check("disconnected: the last server's numbers are gone", "1,496" not in await txt("#page")); await pg.evaluate("S.settings.dmUrl = 'https://b.example.com'; commit(); dms()"); check("another server starts clean", await pg.evaluate("[au.from, au.data.size, au.draft.size]") == ["https://b.example.com", 0, 0])
+        check("no page errors", not errs, errs); await ctx.close()
+        # covers from the server, and a Mac that isn't signed in to Instagram
+        ctx, pg, errs = await new_page(b, LEDGERDATA); ops = lambda op: pg.evaluate("op => window.__MSGS__.filter(m => m.tool && m.tool.op === op).map(m => m.tool)", op); await go(pg, "posts")
+        await pg.evaluate("a => ledgerTool({kind: 'dmLedger', accounts: a, setup: 'done'})", LEDGER); await answer(pg, {"media": [{**m, "thumbnail_url": f"https://x.cdninstagram.com/{i}.jpg"} for i, m in enumerate(MEDIA)] + [{"id": "9", "permalink": reel(2), "thumbnail_url": "javascript:1"}, None]})
+        asked = [i for m in await ops("thumbs") for i in m["items"] if i["url"]]; check("covers: the server's pictures are used for the videos on screen, once each", sorted(i["k"] for i in asked) == [f"instagram:ABC{i}x" for i in range(3)] and all(i["url"].startswith("https://x.cdn") for i in asked), asked)
+        await pg.evaluate("ledgerTool({kind: 'thumb', k: 'instagram:ABC0x', data: 'data:image/jpeg;base64,AAAA'})"); check("covers: shown when they arrive", await pg.locator("[data-cover='instagram:ABC0x'] img").count() >= 1)
+        home = lambda: pg.evaluate("todoGroups().flatMap(g => g.items).filter(x => /on this Mac/.test(x.t)).map(x => [x.t, x.s, x.go])"); check("not signed in: says nothing until it's known", await home() == [])
+        await pg.evaluate("S.social.lastSync = '2026-12-10T20:00:00Z'; ledgerSocial({type: 'status', accounts: {instagram: {list: []}}})"); h = await home(); check("not signed in: Home says so, with the last update", len(h) == 1 and h[0][0] == "Connect Instagram on this Mac" and "Dec 10" in h[0][1] and h[0][2] == "settings", h)
+        await pg.click(".tab[data-view=overview]"); check("…on the page", "Connect Instagram on this Mac" in await pg.locator("#page").inner_text())
+        await pg.evaluate("S.campaigns.push({...S.campaigns[0], id: 'c2', name: '<b>Two</b>', accounts: ['instagram:" + IG2 + "']}); ledgerSocial({type: 'status', accounts: {instagram: {hosted: true, list: []}}})"); await pg.click(".tab[data-view=overview] >> nth=0"); await pg.click(".tab[data-view=settings]")
+        row = lambda: pg.locator("#acctBox .trow:has-text('Instagram')").first.inner_text(); t = await row(); check("settings: not connected, for which campaigns, as text", "Not connected" in t and "Ready" not in t and "Glow and <b>Two</b>" in t, t)
+        await pg.evaluate("window.__MSGS__ = window.__MSGS__.slice()"); await pg.click("#acctBox [data-link=instagram]"); so = await pg.evaluate("window.__MSGS__.filter(m => m.social && m.social.op === 'link').map(m => m.social.platform)"); check("settings: Connect starts the sign-in", so == ["instagram"], so)
+        await pg.evaluate("id => ledgerSocial({type: 'status', accounts: {instagram: {hosted: true, linked: true, list: [{id, name: 'me'}]}}})", IG); t = await row(); check("settings: then the one that's left", "1 account connected" in t and "Connect Instagram" in t and "Glow" not in t and "Two" in t, t); await pg.evaluate("S.campaigns.pop()")
+        await pg.evaluate("id => ledgerSocial({type: 'status', accounts: {instagram: {linked: true, list: [{id, name: 'me'}]}}})", IG); check("signed in: gone", await home() == [])
+        check("no page errors (covers)", not errs, errs); await ctx.close()
+        # small window, every tab open wide
+        ctx, pg, errs = await new_page(b, LEDGERDATA, w=820, h=640); await pg.evaluate("a => ledgerTool({kind: 'dmLedger', accounts: a, setup: 'done'})", LEDGER); await answer(pg); await go(pg, "dms")
+        for t in ["results", "rules"]: await pg.click(f"[data-tabs] [data-t={t}]"); check(f"nothing sideways at 820: {t}", await pg.evaluate("(m => m.scrollWidth <= m.clientWidth)(document.getElementById('main'))") and await pg.evaluate("[...document.querySelectorAll('#auHead .btn, #auHead .seg button')].every(b => b.offsetHeight < 34)"))
+        check("no page errors (small)", not errs, errs); await ctx.close(); await b.close()
+    bad = [r for r in results if not r[0]]; print(f"\n{len(results) - len(bad)}/{len(results)} passed")
+    for r in bad: print("FAILED:", r[1], str(r[2])[:600])
+asyncio.run(main())
