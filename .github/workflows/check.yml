@@ -1,0 +1,53 @@
+name: Checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    name: Build and open (${{ matrix.mac }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { mac: Apple chip, os: macos-15 }
+          - { mac: Intel, os: macos-15-intel }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: ./build.sh "$RUNNER_TEMP/UGC Ledger.app"
+      - name: Open it as a new person and see that it stays open
+        run: |
+          uname -m
+          codesign --verify --strict "$RUNNER_TEMP/UGC Ledger.app"
+          UGC_LEDGER_TRY=checks "$RUNNER_TEMP/UGC Ledger.app/Contents/MacOS/UGCLedger" & P=$!
+          sleep 12
+          kill -0 $P
+          kill $P
+  test:
+    name: Test (${{ matrix.suite }})
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [fast, studiotest, dmtest, pagetest, edtest]
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install playwright && playwright install chromium
+      - name: Run the checks
+        run: |
+          set -o pipefail
+          python tests/${{ matrix.suite }}.py | tee out.txt
+          grep -E '^[0-9]+/[0-9]+ passed' out.txt | awk -F'[/ ]' '$1 != $2 { bad = 1 } END { exit (NR == 0 || bad) }'

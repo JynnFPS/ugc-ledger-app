@@ -1,137 +1,174 @@
-# UGC Ledger: how everything works
+# The UGC Ledger guide
 
-A Mac app for tracking UGC campaigns, posts and earnings. A small Swift window (`App.swift`) around one web page (`index.html`).
+What every page does, how the money is worked out, and how the app is built. New here? Start with the [README](README.md).
 
-## Install
+**Using it:** [Campaigns](#campaigns) · [How earnings are worked out](#how-earnings-are-worked-out) · [Home](#home) · [Studio](#studio) · [Videos](#videos) · [Calendar](#calendar) · [Earnings](#earnings) · [Auto-DMs](#auto-dms) · [Phone page and media kit](#phone-page-and-media-kit)
 
-Double-click **Install UGC Ledger.command** in this folder (or run the line below). If the build fails, the error is saved in `build.log`.
+**Setting it up:** [Linking accounts](#linking-accounts) · [Your data and backups](#your-data-and-backups) · [Shortcuts](#shortcuts)
 
-```
-cd ugc-ledger-app
-bash install.sh
-```
-
-It builds the app into `~/Applications/UGC Ledger.app` and opens it. Run it again after any change to the code.
-
-## Giving it to other people
-
-```
-cd ugc-ledger-app
-bash package.sh
-```
-
-makes `dist/UGC-Ledger.dmg`, for Apple and Intel Macs (macOS 13 or newer). It holds only the app, never your data. Nothing is uploaded. The app isn't notarized by Apple (that needs a $99 a year developer account), so people have to press **Open Anyway** once; the note inside the download says how.
-
-A new person sees **Getting set up** on Home: add a campaign, get their own auto-DM server, connect Instagram on it, then connect the account to a campaign. Their server walks them through the Meta part and checks each step.
-
-To see what they see without touching your data:
-
-```
-UGC_LEDGER_TRY=test "$HOME/Applications/UGC Ledger.app/Contents/MacOS/UGCLedger"
-```
-
-## Where your data lives
-
-`~/Library/Application Support/UGC Ledger/data.json`. Reinstalling never touches it. Settings also has Export / Import backup and CSV export.
-
-Backups are kept automatically in `backups/` next to it:
-
-- `data-YYYY-MM-DD.json`: your data as it was before the first change of that day (last 30 days).
-- `before-import-….json` and `before-wipe-….json`: taken right before an import or "Delete everything" (last 20).
-- If `data.json` is ever damaged, the app moves it aside as `data.damaged-….json` and opens the newest good backup instead.
-
-Your last edit is saved even if you quit, close the window or reload right after making it, including a number you're still typing. The sidebar says "All changes saved" only once the data is really on disk, and shows a warning if saving fails.
+**Building it:** [For developers](#for-developers)
 
 ## Campaigns
 
-Each campaign is usually one brand account you post to. Press **New campaign** and fill in the deal:
+A campaign is usually one brand account you post to. Press **New campaign** and fill in the deal, or paste the brief at the top of the form (or choose a PDF, Word or text file). Claude Code reads it and you look over what it found before using it.
 
-- **Pay per video:** base pay, the minimum views a video needs to earn it, pay per 1K views, and a cap per video. Also "paid videos a month" (videos past that number in a month earn nothing).
-- **View bonuses:** rows of "at N views, +$X". Load them from the brand's bonus sheet: **Upload sheet** (CSV or TSV) or **Paste from a sheet** (copy the cells from Google Sheets or Excel). For an `.xlsx`, export it as CSV or copy the cells. Choose whether only the highest bonus reached counts or every bonus reached adds up.
-- **Posting:** posts per day (this drives the to-dos on Home), platforms, handles, and the **linked accounts** that feed it. Press **+ Link TikTok account** (or Instagram, YouTube) right there: the account you sign in with is attached to this campaign.
-- **Payment:** how often they pay and on which day (e.g. "Friday", "1, 15", "last"), how they pay, a one-time fee and its date, contact, brief, rules, notes, and the editing folder.
+- **Pay per video:** base pay, the views a video needs to earn it, pay per 1,000 views, and a cap per video. **Paid videos a month** means videos past that number earn nothing.
+- **View bonuses:** rows of "at N views, +$X". Type them, upload the brand's sheet as CSV or TSV, or copy the cells from Google Sheets or Excel and use **Paste from a sheet**. Choose whether only the highest bonus counts or they add up.
+- **Posting:** posts per day, posting times, platforms, handles and the accounts that feed the campaign.
+- **Payment:** how often they pay and on which day (like "Friday", "1, 15" or "last"), how they pay, one-time fees, contact, rules and notes.
 
-The Campaigns page groups them as Active, Paused and Ended, with a count on each, and each card names the accounts it's tracking.
-
-## Home and Analytics
-
-- **Home:** views over the last 7 days (with a bar per day and the change against the week before), what's owed to you and the next payday, and what you've earned this month (against last month by the same day, or your goal). Below that, **To do**, grouped by campaign: videos still to post today, paydays coming up, campaigns with no pay rules or no linked accounts, account errors, and new videos to sort. Then the posting calendar and this month by campaign.
-- **Analytics:** pick a campaign and a platform, and 7 days, 30 days, 90 days or 1 year. Four big numbers (views, earnings, videos posted, earnings per 1,000 views) sit on top of the chart; click one to chart it. Point at a day to see that day's views, earnings, posts and top videos, and click it to open it in the calendar. Below: what matters, how far your videos get, where the money came from, top videos and engagement.
-
-- **Close to a bonus** (Home): videos at 80% or more of their next bonus, or at least halfway and due to reach it within 2 days. A Mac notification tells you once when a video gets close and once when it gets there (after each sync, while the app is open).
-- **What's working** (Analytics): videos grouped by how they open, topic, length and day, using the typical (median) views. Worked out from captions; set your own with **Edit** on a post. Instagram doesn't share video lengths.
-- **Comments to DMs** (Analytics): comments, DMs, follows and link taps per video, from your hosted auto-DM server. A warning appears if that server stops answering, DMs fail, or comments stop arriving.
-- **Phone view** (Settings → Alerts and phone): a small summary at `<your DM server>/phone`, behind the DMs dashboard password. Turning it off removes the copy on the server.
-
-## Payout statements
-
-**Earnings → Payout statement** (or in a campaign) saves a PDF with every paying video, its link, views, base, bonus and the balance due. Once saved, Home reminds you after 3 days until payments cover it.
-
-## Deleting a campaign
-
-Deleted campaigns are kept whole for 90 days: **Settings → Data → Deleted campaigns → Bring back**. If you reconnect an account that fed a deleted campaign, the app asks where its videos go and never guesses.
+**Deleted one by mistake?** Deleted campaigns are kept whole for 90 days in **Settings > Data > Deleted campaigns**.
 
 ## How earnings are worked out
 
-- A video earns: the base (once it reaches the minimum views) + the bonus for the highest tier reached (or all tiers, if they stack) + views × the per-1K rate, then the cap.
-- Pay lands in the month it was reached: every views update is saved with its date, so if a video crossed the minimum in November and a bonus in December, each month gets its part.
-- **One-time fee:** counts as earned on its "earned on" date; until then it shows as still to come.
-- **Commission / referral:** add what you earned as "Other earnings" entries.
-- **Owed** = earned minus payments logged.
+For each video:
 
-## Linked accounts (TikTok, Instagram, YouTube)
+1. The base pay, once it reaches the minimum views.
+2. Plus the highest bonus it reached, or all of them if they add up.
+3. Plus its views times the rate per 1,000.
+4. Then the cap, if there is one.
 
-Accounts are attached per campaign: link them from the campaign's setup, or manage them all in **Settings → Linked accounts** (the first group there). They keep views, likes, comments and shares update themselves: on launch, every few hours while the app is open (3 by default, set in Settings), and when you press Sync. Each update goes into the post's view history, so pay still lands in the right month.
+**An example.** A deal pays $50 a video, with bonuses of $25 at 10K, $75 at 50K and $150 at 100K, where only the highest counts. A video with 58,400 views earns $50 + $75 = **$125**. At 100K it earns $50 + $150 = **$200**.
 
-You can connect several accounts per platform (one per brand). Each account feeds one campaign; from then on, new videos it posts on or after the campaign's start date are added to that campaign by themselves (turn this off in Settings).
+- **Which month it lands in:** every views update is saved with its date. A video that passed the minimum in November and a bonus in December earns part in each.
+- **One-time fees** count on the date you say they're earned.
+- **Commission and referrals** go in as **Add earnings**.
+- **Owed** is what you earned minus the payments you logged.
 
-- **Matching:** a video updates the post whose link points to it. Other videos from the last 90 days appear under **New videos** at the top of the Posts page (the Posts tab shows how many), where you add each one to a campaign, tie it to a post you logged without a link, or dismiss it (×).
-- **Setup:** each platform needs a free developer app of your own. Press **Set up** on its row: the form lists the steps and the exact redirect address to register. Once, per platform:
-  - **YouTube:** Google Cloud project, YouTube Data API v3 enabled, OAuth client of type *Desktop app*. Press *Publish app* on the consent screen, or Google signs you out every 7 days.
-  - **TikTok:** developer app with Login Kit (Desktop) and Display API, scopes `user.info.basic` and `video.list`, redirects `http://127.0.0.1:53682/callback/`, `…:53683/callback/` and `…:53684/callback/` (the app uses the first free port). While it's in Sandbox, add your account as a target user. Only public videos come back.
-  - **Instagram:** through your auto-DM server, with no keys in the app. Set Instagram up there once, then press **Connect @you** in a campaign. (Meta no longer offers new apps the "Instagram login" the key form needs; it stays for older apps.)
-- **Privacy:** app keys and sign-in tokens are stored in the macOS Keychain (service `com.jynn.ugcledger.social`), never in `data.json` or backups. Signing in to YouTube and TikTok happens in your browser; Instagram signs in in a small window inside the app. Disconnect keeps the numbers your posts already have.
-- **Limits:** short links (vm.tiktok.com, instagram.com/share/…) can't be matched automatically; tie them once under New videos. Instagram views come from Meta's insights and can lag up to 48 hours; albums have none.
+## Home
 
-## Editing tab
+What came in since you last looked, this month against your goal, your newest video next to what's normal at its age, a square for every day you posted, your next move, 30 days of views, and what's taking off.
 
-The Editing tab lists your client chats from the Claude app's Code sidebar, the ones that already hold each client's rules. Pick one and message it like you would in that chat: paste a video link and say what to edit.
+- Point at a square or a bar for that day. Click it to open the calendar.
+- Lighter bars are days before the app started counting, so they're estimates.
+- **Plan a follow-up** appears on a video up to 2 days old that already beats 3 in 4 of the campaign's older ones. It needs 8 older videos to compare with.
+- **Close to a bonus:** a Mac notification tells you when a video gets close and when it gets there, while the app is open.
+- **Weekly recap** covers the last finished week.
 
-The first message makes a copy of that chat (Claude Code's `--resume <chat> --fork-session`) in the chat's own folder, so Claude has everything said there. Later messages continue the copy. Your chat in the Claude app is never written to, and it doesn't show what you said here. **Start over from chat** drops the copy, so the next message starts again from the chat as it is now (with any rules you've added there since).
+## Studio
 
-Which chats show: chats in your editing folder (`~/Movies/editing`) that were started for a client (from another chat, or named after a client folder), not archived, newest one per name. With no such chats, it falls back to one thread per campaign. Which tools Claude may use, the model and the permission mode are in Settings → Editing.
+Drop a raw video anywhere on the window. It's copied into the campaign's folder, then Claude edits it with the [ugc-editor](https://github.com/JynnFPS/ugc-editor) skill and grades it against your best videos.
 
-## DMs tab
+- **Review:** watch it as it looks on Instagram or TikTok. Space plays, A approves, F asks for a fix, and the arrows move between videos.
+- **Try 3 hooks** makes the same edit with three different openings.
+- **Open the editor** to move shots, captions and music yourself. Drag a shot to move it or its edges to trim it. **Pointers** are Claude's suggestions, each with **Show me** and **Do it**. This needs a newer video editor than the public one, which is still to come.
+- **Posting on a schedule** needs a server that has it. The public one doesn't yet, so save the video and post it yourself.
+- **Chat with Claude** continues a copy of your own editing chats from the Claude app. The chats themselves are never changed.
 
-Click **DMs** in the sidebar. It's a page like the others: **Results** (DMs, followers, how many commenters tapped your link, per video), **Automations** (your link, rules, follow first, public replies, story mentions, with a preview of what people see; changes go live when you press Save). With more than one Instagram account, pick one at the top right. Your auto-DM server still does the answering, so it works while your Mac is off. The first time, **Connect my server** asks for its address and password once.
+Studio needs [Claude Code](https://claude.com/claude-code). Which tools Claude may use, and the model, are in **Settings > Editing**.
 
-If you run the server from a folder on this Mac (Settings → DMs → Auto-DM folder), UGC Ledger can start it when it opens and stops it when you quit. A green dot next to DMs means it's running. If it isn't running, DMs shows what's missing and a Start button, and your results show up as soon as it's running. Settings → DMs also has Start/Stop and the server log.
+## Videos
 
-Instagram can only reach the server at a public https address, so for real DMs it needs to run somewhere online (or behind a tunnel). If you deploy it, put that dashboard address in Settings → DMs and choose **This Mac** or **Deployed** on the DMs page (Settings → DMs → Server log takes you there).
+Pick a campaign, a platform and a time range. Click a big number to chart it, and a day to see what was posted.
 
-## Files
+- **What's working** groups videos by hook, opening, topic, length and day, using typical (median) views. It's worked out from captions. Use **Edit** on a video to correct it.
+- **All videos** lists every post. Videos the app found but couldn't place show at the top, where you add each to a campaign or dismiss it.
 
-- `App.swift`: window, saving to disk, export/import dialogs, menu shortcuts
-- `index.html`: the whole UI and logic
-- `Social.swift`: linked accounts (sign-in, Keychain, fetching videos)
-- `Tools.swift`: runs Claude Code for the Editing tab and the DM server
-- `plusjakarta.woff2`: font (Plus Jakarta Sans)
-- `icon.png`: app icon source
-- `build.sh`: builds the app; `install.sh` puts it in your Applications; `package.sh` makes the download
-- `tests/fast.py`: every check in `deeptest.py`, in parts at once; `tests/dmtest.py`: the DMs page; `tests/studiotest.py`: Studio; `tests/dmlive.py`: the DMs page, Swift and a real server together (`DM_SERVER=<folder>`); `tests/vis.py`: screenshots of every screen
+## Calendar
 
-Shortcuts: ⌘N new campaign, ⇧⌘P log post, ⇧⌘Y log payment, ⇧⌘E export backup, ⇧⌘I import backup, ⌘, settings, ⌘R reload.
-With the keyboard: Tab to any campaign card or row, Enter opens it, Escape closes it.
+Each day shows its videos, views and money, with stronger color on bigger days, plus paydays and planned videos. Drag a plan to another day. When a new video comes in, it ticks off the nearest plan for its campaign.
 
-## Calendar and the rest
+## Earnings
 
-- **Calendar** shows a month: each day's videos, views and money, with stronger color on bigger days (by views or earnings), paydays, and planned videos you can drag to another day. Click a day for its details. A new post ticks off the nearest plan for its campaign after a sync.
-- **Home** opens with what came in since you last looked (a visit ends after an hour away). Then: this month against your goal (Settings → Monthly goal), your newest video next to what's normal for that campaign at the same age, a square for every day you posted, your next move, 30 days of views, and what's taking off. Point at a square or a bar for that day; click it to open the calendar. Lighter bars are days before the app started counting, so they're estimates. A video up to 2 days old that already beats 3 in 4 of the campaign's older ones gets a **Plan a follow-up** button (it needs 8 older videos).
-- **Earnings** shows who owes you and when, with **Log payment** and **Statement** beside each, and forecasts the month from your last two weeks' pace.
-- **Weekly recap** (top of Home) covers the last finished week.
-- **Media kit** (top of Analytics) is a page for brands. It's off until you share it, and turning it off kills the link.
-- **Read a brief** (top of the campaign form) fills in the deal from a pasted brief or a PDF, Word or text file, after you've looked it over.
+Who owes you and when, and a forecast from your last two weeks.
 
-## Studio (v2.15)
+- **Log payment** when money lands.
+- **Statement** saves a PDF with every paying video, its link, views, base, bonus and the balance due. Home reminds you after 3 days until it's paid.
+- **Export CSV** is there for your taxes or your own spreadsheet.
 
-Drop a raw video anywhere on the window. It's copied into the campaign's folder, Claude edits it with the ugc-editor skill, then grades it against your best videos. Say yes, pick a time (or take the next open posting time from the campaign's setup), and your DM server posts it to Instagram, even with the Mac off. Settings, Claude connects your numbers to Claude Code, read-only.
+## Auto-DMs
+
+When someone comments your word, your server sends them your link in a DM.
+
+- **Results:** DMs sent, followers, and how many people tapped your link, for each video.
+- **Automations:** your link, the words, follow first, reminders and public replies, next to a preview of what people get. Changes go live when you press **Save**.
+
+This runs on [your own server](https://github.com/JynnFPS/auto-dm), so it works while your Mac is off. The page takes you through making one on Railway and setting up Meta, checking each step. After that, **Connect my server** asks for its address and password once.
+
+## Phone page and media kit
+
+Both are served by your auto-DM server.
+
+- **Phone page:** a small summary at `<your server>/phone`, behind your server's password. Turn it on or off in **Settings > Alerts and phone**. Turning it off removes the copy on the server.
+- **Media kit:** a page of your numbers for brands, from the top of **Videos**. It's off until you share it, and turning it off kills the link.
+
+## Linking accounts
+
+Accounts belong to a campaign. Link them in the campaign's setup or in **Settings > Linked accounts**, as many per platform as you need. Views, likes, comments and shares then update when the app opens, every few hours while it's open, and when you press **Sync**. New videos join the campaign by themselves.
+
+| | What you set up once |
+|---|---|
+| **Instagram** | Your auto-DM server, with a Meta developer app. Then press **Connect** in a campaign. |
+| **YouTube** | A Google Cloud project with YouTube Data API v3 on, and an OAuth client of type *Desktop app*. Press *Publish app* on the consent screen, or Google signs you out every 7 days. |
+| **TikTok** | A developer app with Login Kit (Desktop) and Display API, scopes `user.info.basic` and `video.list`, and the redirects `http://127.0.0.1:53682/callback/`, `http://127.0.0.1:53683/callback/` and `http://127.0.0.1:53684/callback/`. In Sandbox, add your account as a target user. |
+
+**Set up** on each platform's row lists the same steps.
+
+**Good to know**
+
+- Short links (`vm.tiktok.com`, `instagram.com/share`) can't be matched by themselves. Tie them to a video once.
+- Instagram's numbers can be up to 48 hours behind, and albums have no views.
+- Disconnecting an account keeps the numbers its videos already have.
+
+## Your data and backups
+
+Everything is in `~/Library/Application Support/UGC Ledger/data.json`. Installing a new version never touches it.
+
+- **Every day:** a copy from before that day's first change is kept in `backups/`, for the last 30 days.
+- **Before an import or Delete everything:** another copy, for the last 20.
+- **If the file is ever damaged:** it's set aside and the newest good backup opens instead.
+- **By hand:** export or import a backup in Settings.
+
+App keys and sign-ins are in your Mac's Keychain, never in this file or its backups.
+
+## Shortcuts
+
+| Keys | What it does |
+|---|---|
+| ⌘N | New campaign |
+| ⇧⌘P | Log a post |
+| ⇧⌘Y | Log a payment |
+| ⇧⌘E | Export a backup |
+| ⇧⌘I | Import a backup |
+| ⌘, | Settings |
+| ⌘R | Reload |
+
+Tab reaches every card and row, Enter opens it, and Escape closes it.
+
+## For developers
+
+One web page in a small Swift window. No frameworks, packages or build tools beyond Apple's Command Line Tools.
+
+| File | What's in it |
+|---|---|
+| `index.html` | The whole interface and all the math |
+| `App.swift` | The window, menus, saving, backups, import and export |
+| `Social.swift` | Linked accounts: sign-in, Keychain, fetching videos |
+| `Tools.swift` | Running Claude Code, reading briefs, and talking to the auto-DM server |
+| `Studio.swift` | Studio's files, covers, uploads and scheduling |
+| `Timeline.swift` | The editor's files and exports |
+| `DMs.swift` | The Auto-DMs page's requests |
+| `MCP.swift` | Lets Claude Code read your numbers, read-only |
+| `Extras.swift` | Notifications, statement PDFs and the phone page's QR code |
+
+| To do this | Run |
+|---|---|
+| Build it and put it in `~/Applications` | `bash install.sh` |
+| Build it somewhere else | `./build.sh "/where/UGC Ledger.app"` |
+| Make the download, for Apple and Intel | `bash package.sh` |
+| Open it with empty data, away from yours | `UGC_LEDGER_TRY=test "$HOME/Applications/UGC Ledger.app/Contents/MacOS/UGCLedger"` |
+
+### Tests
+
+They open the page in Chromium with made-up data. Nothing leaves your Mac.
+
+```bash
+pip install playwright && playwright install chromium
+python3 tests/fast.py        # every page and all the math
+python3 tests/studiotest.py  # Studio
+python3 tests/edtest.py      # the editor
+python3 tests/dmtest.py      # Auto-DMs
+python3 tests/pagetest.py    # video pages, hooks and colors
+```
+
+`tests/dmlive.py` runs the app's Swift code against a real copy of the server: `DM_SERVER=<its folder> python3 tests/dmlive.py`.
