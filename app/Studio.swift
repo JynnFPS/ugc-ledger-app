@@ -257,7 +257,10 @@ extension Tools {
         Task { [weak self] in
             let secs = (try? await AVURLAsset(url: u).load(.duration).seconds) ?? 0
             guard secs.isFinite, secs > 0.5 else { self?.asks[key] = nil; answer(["text": "Couldn't read that video."]); return }
-            let times = ([0.05, 0.8, 1.6, 2.5] + (1...10).map { 2.5 + (secs - 2.7) * Double($0) / 10 }).filter { $0 < secs && $0 >= 0 }
+            // In small steps: older Swift compilers give up on it as one expression.
+            var times: [Double] = [0.05, 0.8, 1.6, 2.5]
+            for i in 1...10 { let step: Double = (secs - 2.7) * Double(i) / 10; times.append(2.5 + step) }
+            times = times.filter { (t: Double) -> Bool in t < secs && t >= 0 }
             let shots = await frames(u, at: times, size: 420)
             guard let self, !shots.isEmpty else { self?.asks[key] = nil; answer(["text": "Couldn't read that video."]); return }
             var content: [[String: Any]] = []
@@ -265,8 +268,11 @@ extension Tools {
                 content.append(["type": "text", "text": String(format: "Frame at %.1f s:", t)])
                 content.append(["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": d.base64EncodedString()]])
             }
-            content.append(["type": "text", "text": prompt + String(format: "\n\nThe video is %.0f seconds long.", secs) + (said.isEmpty ? "\nThere's no transcript: go by the captions you can read in the frames, and don't guess at what isn't shown." : "\n<said>\n\(said)\n</said>")])
-            guard let line = try? JSONSerialization.data(withJSONObject: ["type": "user", "message": ["role": "user", "content": content]] as [String: Any]) else { self.asks[key] = nil; return }
+            let long: String = String(format: "\n\nThe video is %.0f seconds long.", secs)
+            let heard: String = said.isEmpty ? "\nThere's no transcript: go by the captions you can read in the frames, and don't guess at what isn't shown." : "\n<said>\n\(said)\n</said>"
+            content.append(["type": "text", "text": prompt + long + heard])
+            let message: [String: Any] = ["role": "user", "content": content], turn: [String: Any] = ["type": "user", "message": message]
+            guard let line = try? JSONSerialization.data(withJSONObject: turn) else { self.asks[key] = nil; return }
             let dir = FM.temporaryDirectory.appendingPathComponent("ugc-ledger-ask", isDirectory: true)
             try? FM.createDirectory(at: dir, withIntermediateDirectories: true)
             p.executableURL = URL(fileURLWithPath: claude)
