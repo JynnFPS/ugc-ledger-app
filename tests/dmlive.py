@@ -21,7 +21,7 @@ async def go(pg, v):
 async def main():
     with tempfile.TemporaryDirectory() as tmp:
         d = pathlib.Path(tmp); src = d / "src"; src.mkdir(); port = 4200 + random.randrange(90); base = f"http://127.0.0.1:{port}"; (d / "dm").mkdir(); (d / "dm/.env").write_text("DASHBOARD_PASSWORD=test-password\n")
-        for f in HERE.parent.glob("*.swift"): (src / f.name).write_text(f.read_text().replace("\n@main\n", "\n"))
+        for f in (HERE.parent / "app").glob("*.swift"): (src / f.name).write_text(f.read_text().replace("\n@main\n", "\n"))
         (src / "main.swift").write_text(MAIN); subprocess.run(["swiftc", "-Onone", "-o", str(d / "bridge"), *map(str, src.glob("*.swift"))], check=True, stderr=subprocess.DEVNULL)
         srv = subprocess.Popen(["node", "--import", (SERVER / "test/fake-instagram.mjs").as_uri(), str(SERVER / "server.js")], cwd=d / "dm", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             env={"PATH": os.environ["PATH"], "PORT": str(port), "DB_PATH": str(d / "t.db"), "FAKE_LOG": str(d / "calls.log"), "DASHBOARD_PASSWORD": "test-password", "META_APP_SECRET": "s", "VERIFY_TOKEN": "v", "PUBLIC_URL": "https://dm.example.com"})

@@ -17,7 +17,7 @@ async def main():
             for theme in ["light","dark"]:
                 ctx = await b.new_context(viewport={"width":w,"height":h}); pg = await ctx.new_page()
                 errs=[]; pg.on("pageerror", lambda e: errs.append(str(e)))
-                await pg.goto((pathlib.Path(__file__).resolve().parent.parent / "index.html").as_uri())
+                await pg.goto((pathlib.Path(__file__).resolve().parent.parent / "app/index.html").as_uri())
                 await pg.evaluate("sample()")
                 # stress: long name, big numbers
                 await pg.evaluate("""S.campaigns.push({id:'long',name:'Extremely long campaign name for a big brand partnership test run',brand:'A brand with a very long name indeed',source:'Direct',type:'flat',flat:125000,status:'submitted',earnedOn:today(),due:today(),createdAt:today()}); commit();""")

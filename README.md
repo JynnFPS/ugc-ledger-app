@@ -26,14 +26,14 @@ Put in the deal once: base pay, the views a video needs, bonuses, pay per 1,000 
 
 ## Drop in a raw clip. Get back a finished edit.
 
-Studio hands your clip to Claude, which cuts the pauses, adds captions and grades the result against your best videos. Approve it, ask for a fix, or try the same edit with three different hooks.
+Studio hands your clip to Claude, which cuts the pauses, adds captions and grades the result against your best videos. Approve it, or say what to fix.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/review-dark.webp">
   <img src="docs/review-light.webp" alt="Reviewing a finished edit: the video as it looks on Instagram, Claude's grade of 8 out of 10, two things worth fixing, the caption and a choice of covers" width="100%">
 </picture>
 
-Want to change something yourself? Drag shots, captions and music around on a timeline. The raw clip stays underneath, so you can see what was cut and pull it back. *(Coming to the public video editor soon.)*
+Want to change something yourself, or try the same edit with three different hooks? Drag shots, captions and music around on a timeline. The raw clip stays underneath, so you can see what was cut and pull it back. *(Coming to the public video editor soon.)*
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/editor-dark.webp">
@@ -110,7 +110,7 @@ Start with none of it. Add a part when you want it, and the app walks you throug
 | Edit and grade videos in Studio | [Claude Code](https://claude.com/claude-code) and the [video editor](https://github.com/JynnFPS/ugc-editor) | A Claude plan |
 
 > [!NOTE]
-> Two parts of the app are ahead of the public tools they rely on: **the timeline** needs a newer [video editor](https://github.com/JynnFPS/ugc-editor), and **posting on a schedule** needs a newer [server](https://github.com/JynnFPS/auto-dm). Everything else on this page works today. Until then, ask Claude for changes and post the finished video yourself.
+> Two parts of the app are ahead of the public tools they rely on: **the timeline and Try 3 hooks** need a newer [video editor](https://github.com/JynnFPS/ugc-editor), and **posting on a schedule** needs a newer [server](https://github.com/JynnFPS/auto-dm). Everything else on this page works today. Until then, ask Claude for changes and post the finished video yourself.
 
 ## Your data stays yours
 
@@ -134,7 +134,7 @@ flowchart LR
   server --> phone[Phone page and media kit]
 ```
 
-The whole interface is one web page, `index.html`, with no frameworks. A small Swift app gives it a window, files, sign-ins and notifications.
+The whole interface is one web page, `app/index.html`, with no frameworks. A small Swift app gives it a window, files, sign-ins and notifications.
 
 ## Build it yourself
 

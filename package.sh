@@ -4,7 +4,7 @@ set -e
 SRC="$(cd "$(dirname "$0")" && pwd)"
 D="$(mktemp -d)"; trap 'rm -rf "$D"' EXIT
 # Personal paths and server addresses never go out in the download.
-if grep -niE '/Users/|@gmail|up\.railway\.app/' "$SRC/index.html"; then echo "Take those out first. Nothing was made."; exit 1; fi
+if grep -niE '/Users/|@gmail|up\.railway\.app/' "$SRC/app/index.html"; then echo "Take those out first. Nothing was made."; exit 1; fi
 echo "Building for Apple and Intel Macs…"
 "$SRC/build.sh" "$D/UGC Ledger.app" universal
 codesign --verify --strict "$D/UGC Ledger.app"

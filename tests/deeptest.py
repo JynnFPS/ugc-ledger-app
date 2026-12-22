@@ -1,7 +1,7 @@
 import asyncio, os, pathlib, json, re, datetime
 from playwright.async_api import async_playwright
 
-URL = (pathlib.Path(__file__).resolve().parent.parent / "index.html").as_uri()
+URL = (pathlib.Path(__file__).resolve().parent.parent / "app/index.html").as_uri()
 results = []
 # Some pages live inside another one now: All videos in Videos, the chats in Studio.
 INSIDE = {"posts": ("analytics", "[data-tabs] [data-go=posts]"), "editing": ("studio", "#bEditing")}

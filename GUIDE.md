@@ -50,8 +50,8 @@ What came in since you last looked, this month against your goal, your newest vi
 Drop a raw video anywhere on the window. It's copied into the campaign's folder, then Claude edits it with the [ugc-editor](https://github.com/JynnFPS/ugc-editor) skill and grades it against your best videos.
 
 - **Review:** watch it as it looks on Instagram or TikTok. Space plays, A approves, F asks for a fix, and the arrows move between videos.
-- **Try 3 hooks** makes the same edit with three different openings.
-- **Open the editor** to move shots, captions and music yourself. Drag a shot to move it or its edges to trim it. **Pointers** are Claude's suggestions, each with **Show me** and **Do it**. This needs a newer video editor than the public one, which is still to come.
+- **Try 3 hooks** makes the same edit with three different openings. Like the editor below, it needs a newer video editor than the public one.
+- **Open the editor** to move shots, captions and music yourself. Drag a shot to move it or its edges to trim it. **Pointers** are Claude's suggestions, each with **Show me** and **Do it**.
 - **Posting on a schedule** needs a server that has it. The public one doesn't yet, so save the video and post it yourself.
 - **Chat with Claude** continues a copy of your own editing chats from the Claude app. The chats themselves are never changed.
 
@@ -141,15 +141,15 @@ One web page in a small Swift window. No frameworks, packages or build tools bey
 
 | File | What's in it |
 |---|---|
-| `index.html` | The whole interface and all the math |
-| `App.swift` | The window, menus, saving, backups, import and export |
-| `Social.swift` | Linked accounts: sign-in, Keychain, fetching videos |
-| `Tools.swift` | Running Claude Code, reading briefs, and talking to the auto-DM server |
-| `Studio.swift` | Studio's files, covers, uploads and scheduling |
-| `Timeline.swift` | The editor's files and exports |
-| `DMs.swift` | The Auto-DMs page's requests |
-| `MCP.swift` | Lets Claude Code read your numbers, read-only |
-| `Extras.swift` | Notifications, statement PDFs and the phone page's QR code |
+| `app/index.html` | The whole interface and all the math |
+| `app/App.swift` | The window, menus, saving, backups, import and export |
+| `app/Social.swift` | Linked accounts: sign-in, Keychain, fetching videos |
+| `app/Tools.swift` | Running Claude Code, reading briefs, and talking to the auto-DM server |
+| `app/Studio.swift` | Studio's files, covers, uploads and scheduling |
+| `app/Timeline.swift` | The editor's files and exports |
+| `app/DMs.swift` | The Auto-DMs page's requests |
+| `app/MCP.swift` | Lets Claude Code read your numbers, read-only |
+| `app/Extras.swift` | Notifications, statement PDFs and the phone page's QR code |
 
 | To do this | Run |
 |---|---|

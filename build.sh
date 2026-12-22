@@ -10,19 +10,19 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 ARCHS="$(uname -m)"; [ "$2" = universal ] && ARCHS="arm64 x86_64"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT; PIDS=""
 for A in $ARCHS; do
-  swiftc -O -parse-as-library -target "$A-apple-macos13.0" "$SRC/App.swift" "$SRC/Social.swift" "$SRC/Tools.swift" "$SRC/Extras.swift" "$SRC/Studio.swift" "$SRC/MCP.swift" "$SRC/DMs.swift" "$SRC/Timeline.swift" -o "$T/$A" -framework Cocoa -framework WebKit -framework PDFKit -framework UserNotifications &
+  swiftc -O -parse-as-library -target "$A-apple-macos13.0" "$SRC/app/App.swift" "$SRC/app/Social.swift" "$SRC/app/Tools.swift" "$SRC/app/Extras.swift" "$SRC/app/Studio.swift" "$SRC/app/MCP.swift" "$SRC/app/DMs.swift" "$SRC/app/Timeline.swift" -o "$T/$A" -framework Cocoa -framework WebKit -framework PDFKit -framework UserNotifications &
   PIDS="$PIDS $!"
 done
 for P in $PIDS; do wait "$P"; done
 (cd "$T" && lipo -create $ARCHS -output "$APP/Contents/MacOS/UGCLedger")
-cp "$SRC/index.html" "$SRC/plusjakarta.woff2" "$APP/Contents/Resources/"
+cp "$SRC/app/index.html" "$SRC/app/plusjakarta.woff2" "$APP/Contents/Resources/"
 
-# App icon from icon.png
-if [ -f "$SRC/icon.png" ]; then
+# App icon from app/icon.png
+if [ -f "$SRC/app/icon.png" ]; then
   SET="$T/AppIcon.iconset"; mkdir -p "$SET"
   for s in 16 32 128 256 512; do
-    sips -z $s $s "$SRC/icon.png" --out "$SET/icon_${s}x${s}.png" >/dev/null
-    sips -z $((s*2)) $((s*2)) "$SRC/icon.png" --out "$SET/icon_${s}x${s}@2x.png" >/dev/null
+    sips -z $s $s "$SRC/app/icon.png" --out "$SET/icon_${s}x${s}.png" >/dev/null
+    sips -z $((s*2)) $((s*2)) "$SRC/app/icon.png" --out "$SET/icon_${s}x${s}@2x.png" >/dev/null
   done
   iconutil -c icns "$SET" -o "$APP/Contents/Resources/AppIcon.icns"
 fi
