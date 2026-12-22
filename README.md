@@ -19,7 +19,8 @@ You only do this once.
 The app's Home page lists what to set up. You can start with just a campaign, or press **Try it with sample data** to look around.
 
 - **Campaigns:** enter the pay, bonuses and posting rules, and it works out what each video earned and what you're owed.
-- **Instagram views and auto-DMs:** these use your own small server on Railway. The DMs tab walks you through making it. Railway's trial is free for 30 days, then it's $5 a month. You also make a free Meta developer app, and each step is checked as you go.
+- **Instagram views and auto-DMs:** these use your own small server on Railway. The Auto-DMs page walks you through making it. Railway's trial is free for 30 days, then it's $5 a month. You also make a free Meta developer app, and each step is checked as you go.
+- **Studio:** drop in a raw video and Claude edits and grades it. This needs Claude Code and the video editor linked at the bottom. Posting on a schedule isn't in the public server yet, so for now save the finished video and post it yourself.
 - **TikTok and YouTube views:** these need your own free developer keys. The app lists the steps.
 
 ## Your data
@@ -28,7 +29,7 @@ Your campaigns and earnings are kept on your Mac, and sign-ins are kept in its K
 
 ## Building it yourself
 
-The code here is version 2.19.2, which is newer than the 2.11 download above. To run it, you need a Mac with macOS 13 or newer and Apple's Command Line Tools (the installer offers them if they're missing).
+The code here is the same version as the download, 2.19.2. To build it, you need a Mac with macOS 13 or newer and Apple's Command Line Tools (the installer offers them if they're missing).
 
 ```
 git clone https://github.com/JynnFPS/ugc-ledger-app.git
