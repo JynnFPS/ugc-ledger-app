@@ -59,6 +59,7 @@
       "perMachine": false,
       "artifactName": "UGC-Ledger-Setup.${ext}",
       "deleteAppDataOnUninstall": false,
+      "include": "installer.nsh",
       "createDesktopShortcut": true
     },
     "directories": {
