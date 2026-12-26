@@ -7,6 +7,10 @@ let bad = 0, n = 0; const check = (name, ok, info) => { n++; if (!ok) bad++; con
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), until = async (f, ms = 15000) => { const end = Date.now() + ms; for (;;) { const x = await f(); if (x || Date.now() > end) return x; await wait(100); } };
 // What's really on the screen, with Windows' own buttons on the window.
 const desktop = (name) => { if (WIN) spawnSync("powershell", ["-NoProfile", "-Command", `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save('${path.join(shots, name + ".png")}')`]); };
+// Closes the app and says whether its own process ended. (app.close() alone also waits for windows the app opened, such as Claude's sign-in.)
+const quit = async (app) => { const p = app.process(), gone = new Promise((r) => { if (p.exitCode !== null) r(true); p.once("exit", () => r(true)); }); app.close().catch(() => {}); return Promise.race([gone, wait(15000).then(() => false)]); };
+// The sign-in windows this test opened, by their own process number.
+const closeSignIn = () => { if (!WIN) return; for (const l of spawnSync("tasklist", ["/V", "/FO", "CSV", "/NH"], { encoding: "utf8" }).stdout.split("\n")) if (l.includes("Sign in to Claude")) spawnSync("taskkill", ["/F", "/T", "/PID", l.split('","')[1]]); };
 const data = () => JSON.parse(fs.readFileSync(path.join(S, "data.json"), "utf8")), slash = (p) => p.replace(/\\/g, "/");
 
 (async () => {
@@ -76,13 +80,12 @@ const data = () => JSON.parse(fs.readFileSync(path.join(S, "data.json"), "utf8")
     await send({ op: "mcpAdd" }); a = await until(() => pg.evaluate("window.__ev.find((e) => e.kind === 'mcp') || null"), 60000); check("connects your numbers to Claude Code", a && a.ok === true, a);
     await send({ op: "claudeLogin" }); await wait(9000); desktop("9-claude-sign-in");
     const open = spawnSync("tasklist", ["/V", "/FO", "CSV"], { encoding: "utf8" }).stdout; check("signing in to Claude opens its own window", /Sign in to Claude/.test(open) || /claude/i.test(open));
-    for (const x of [["/FI", "WINDOWTITLE eq Sign in to Claude*"], ["/IM", "claude.exe"], ["/IM", "msedge.exe"]]) spawnSync("taskkill", ["/F", "/T", ...x]);   // only on the test machine: left open, they'd keep this test from ending
   }
 
   // Closing keeps what you were typing; a second copy never opens; a damaged file doesn't lose anything
-  await pg.evaluate("S.campaigns[0].name = 'Typed just now'; unsaved = true"); await app.close(); check("closing saves the last change", data().campaigns[0].name === "Typed just now"); errs = errs.filter((e) => !/status of 404/.test(e)); check("no errors in the page", !errs.length, errs);
+  await pg.evaluate("S.campaigns[0].name = 'Typed just now'; unsaved = true"); const ended = await quit(app); check("it closes, even with Claude's sign-in window open", ended); closeSignIn(); check("closing saves the last change", data().campaigns[0].name === "Typed just now"); errs = errs.filter((e) => !/status of 404/.test(e)); check("no errors in the page", !errs.length, errs);
   fs.writeFileSync(path.join(S, "data.json"), "{half"); ({ app, pg, errs } = await launch()); check("a damaged file: opens from a backup and sets it aside", await pg.evaluate("S.campaigns.length > 0 || S.posts.length >= 0") && fs.readdirSync(S).some((f) => f.startsWith("data.damaged-")));
-  await pg.evaluate("window.__ev = []; const w0 = window.ledgerTool; window.ledgerTool = (e) => { window.__ev.push(e); w0(e); };"); await send({ op: "dmLedger", url }); check("still signed in after opening it again", (await ev("(e) => e.kind === 'dmLedger'"))?.accounts?.length === 1); await app.close(); check("no errors the second time", !errs.length, errs);
+  await pg.evaluate("window.__ev = []; const w0 = window.ledgerTool; window.ledgerTool = (e) => { window.__ev.push(e); w0(e); };"); await send({ op: "dmLedger", url }); check("still signed in after opening it again", (await ev("(e) => e.kind === 'dmLedger'"))?.accounts?.length === 1); check("and closes again", await quit(app)); check("no errors the second time", !errs.length, errs);
   if (exe) { const r = spawnSync(exe, [path.join(path.dirname(exe), "resources", "app.asar", "mcp.js")], { env: { ...env, ELECTRON_RUN_AS_NODE: "1" }, input: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}\n', encoding: "utf8", timeout: 20000 }); check("Claude can read your numbers from the installed app", /ledger_videos/.test(r.stdout), r.stderr); }
   srv.close(); await wait(300); try { fs.rmSync(box, { recursive: true, force: true, maxRetries: 5 }); } catch {} console.log(`\n${n - bad} of ${n} passed`); process.exit(bad ? 1 : 0);
 })().catch((e) => { console.error("FAIL the test stopped:", e); process.exit(1); });
