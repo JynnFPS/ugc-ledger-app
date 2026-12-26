@@ -33,11 +33,11 @@ jobs:
           kill -0 $P
           kill $P
   test:
-    name: Test (${{ matrix.suite }})
+    name: Test (${{ matrix.suites }})
     strategy:
       fail-fast: false
       matrix:
-        suite: [fast, studiotest, dmtest, pagetest, edtest]
+        suites: [fast, studiotest findtest paytest, dmtest looktest hooktest sharetest, pagetest atttest trialtest, edtest cleartest findstest]
     runs-on: macos-15
     timeout-minutes: 15
     steps:
@@ -49,5 +49,45 @@ jobs:
       - name: Run the checks
         run: |
           set -o pipefail
-          python tests/${{ matrix.suite }}.py | tee out.txt
+          for s in ${{ matrix.suites }}; do python "tests/$s.py" | tee -a out.txt; done
           grep -E '^[0-9]+/[0-9]+ passed' out.txt | awk -F'[/ ]' '$1 != $2 { bad = 1 } END { exit (NR == 0 || bad) }'
+  windows:
+    name: Build, install and use it (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: windows/package-lock.json
+      - name: Make the installer
+        working-directory: windows
+        run: |
+          npm ci
+          npm run dist
+          node --test test/units.test.js
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - name: Install it and use the installed app
+        working-directory: windows
+        shell: pwsh
+        run: |
+          Start-Process -Wait .\dist\UGC-Ledger-Setup.exe -ArgumentList '/S'
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\ugc-ledger\UGC Ledger.exe'
+          if (-not (Test-Path $exe)) { $exe = (Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'UGC Ledger.exe' | Select-Object -First 1).FullName }
+          Write-Host "Installed at $exe"
+          Get-Process 'UGC Ledger' -ErrorAction SilentlyContinue | Stop-Process -Force
+          node test/app.js "$exe"
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens
+          path: windows/test/shots
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: windows/dist/UGC-Ledger-Setup.exe

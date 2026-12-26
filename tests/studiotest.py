@@ -28,7 +28,7 @@ async def main():
         check("a drop asks which campaign", "IMG_1 <b>x.mov" in await txt("#modal") and await pg.locator("#modal b").count() == 0)
         await modal_fill(pg, {"cid": "c1", "kind": "raw", "note": "Use the desk clip"}); await pg.click("#mOk"); await pg.wait_for_timeout(60)
         a = (await ops("studioAdd"))[0]; check("it's copied into the folder named like the campaign", a["folder"] == "Ahab" and a["token"] == "T1" and not a["edited"], a)
-        check("…shown as copying", "Copying" in await txt(".st-col >> nth=0"))
+        check("…shown as copying", "Copying" in await txt(".st-col[aria-label=\"To edit\"]"))
         await tell({"kind": "studio", "id": a["id"], "type": "added", "path": "/ed/Ahab/raw/IMG_1.mov"})
         e = (await ops("edit"))[0]; check("the edit starts from the client's own chat, for this clip only", e["forkFrom"] == "abcdefgh-1" and "/ed/Ahab/raw/IMG_1.mov" in e["prompt"] and "Use the desk clip" in e["prompt"] and "Say #ad" in e["prompt"] and "EXPORT:" in e["prompt"], e)
         cid = e["cid"]; check("the Editing badge doesn't count it", await pg.evaluate("document.getElementById('bEdit')?.textContent || ''") == "")
@@ -44,7 +44,7 @@ async def main():
         await pg.wait_for_timeout(60); check("then the next edit starts", len(await ops("edit")) == 2)
         check("not finished until the file is found", (await vid())["out"] == "")
         await tell({"kind": "studio", "id": a["id"], "type": "cover", "which": "found", "path": "/ed/Ahab/finished/2026-12-20/my clip v1.mp4", "secs": 31.6, "data": "data:image/jpeg;base64,AAAA"})
-        v = await vid(); check("it moves to To check", v["out"].endswith("v1.mp4") and v["secs"] == 32 and "To check" in await txt(".st-col >> nth=1") and await pg.locator(".st-col >> nth=1 >> .st-card").count() == 1, v)
+        v = await vid(); check("it moves to To check", v["out"].endswith("v1.mp4") and v["secs"] == 32 and "To check" in await txt(".st-col[aria-label=\"To check\"]") and await pg.locator(".st-col[aria-label=\"To check\"] >> .st-card").count() == 1, v)
         # the second edit finds nothing
         e2 = (await ops("edit"))[1]["cid"]; await tell({"kind": "edit", "cid": e2, "type": "text", "text": "I couldn't open it."}); await tell({"kind": "edit", "cid": e2, "type": "exit", "code": 0})
         check("an edit without a video says so", "without giving a video" in (await vid(1))["err"])
@@ -53,8 +53,8 @@ async def main():
         part = lambda n, w="ok": {"score": n, "why": w}
         G = {"score": 6, "verdict": "Strong opening <img src=x onerror=alert(1)>", "hook": part(8), "soundOff": part(5), "pace": part(7), "rules": part(2, "No #ad"), "fixes": ["Add #ad at 0:02"], "caption": "POV physics #ad"}
         await tell({"kind": "studio", "id": a["id"], "type": "grade", "data": G, "heard": True})
-        check("the card has the grade, as plain text", "6/10" in (await txt(".st-col >> nth=1")).replace("\n", "") and await pg.locator(".st-card img[src=x]").count() == 0)
-        await pg.click(".st-col >> nth=1 >> [data-vopen]"); t = await txt("#vd"); check("its page: scores, fixes, next steps", "No #ad" in t and "Add #ad at 0:02" in t and "Looks good" in t and "Fix these" in t, t)
+        check("the card has the grade, as plain text", "6/10" in (await txt(".st-col[aria-label=\"To check\"]")).replace("\n", "") and await pg.locator(".st-card img[src=x]").count() == 0)
+        await pg.click(".st-col[aria-label=\"To check\"] >> [data-vopen]"); t = await txt("#vd"); check("its page: scores, fixes, next steps", "No #ad" in t and "Add #ad at 0:02" in t and "Looks good" in t and "Fix these" in t, t)
         await pg.click("[data-vdo=fix]"); e3 = (await ops("edit"))[-1]; check("Fix these goes back to the same edit", e3["session"] == "sess-12345678" and "Add #ad at 0:02" in e3["prompt"], e3)
         await tell({"kind": "edit", "cid": cid, "type": "text", "text": "EXPORT: /ed/Ahab/finished/2026-12-20/v2.mp4"}); await tell({"kind": "edit", "cid": cid, "type": "exit", "code": 0})
         await tell({"kind": "studio", "id": a["id"], "type": "cover", "which": "found", "path": "/ed/Ahab/finished/2026-12-20/v2.mp4", "secs": 30}); v = await vid()

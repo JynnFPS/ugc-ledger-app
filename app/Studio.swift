@@ -31,7 +31,8 @@ final class DropWeb: WKWebView {
     override func draggingExited(_ i: NSDraggingInfo?) { onHover(false, .zero); super.draggingExited(i) }
     override func prepareForDragOperation(_ i: NSDraggingInfo) -> Bool { videos(i).isEmpty ? super.prepareForDragOperation(i) : true }
     override func performDragOperation(_ i: NSDraggingInfo) -> Bool {
-        let v = videos(i); if v.isEmpty { return super.performDragOperation(i) }
+        if videos(i).isEmpty { return super.performDragOperation(i) }
+        let v = i.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []   // the page sorts out which go where
         onHover(false, .zero); onVideos(v, spot(i)); return true
     }
 }
@@ -62,8 +63,9 @@ private func freeName(_ dir: URL, _ name: String) -> URL {
     var stem = (name as NSString).deletingPathExtension.replacingOccurrences(of: "[^A-Za-z0-9._-]+", with: "_", options: .regularExpression).trimmingCharacters(in: CharacterSet(charactersIn: "._-"))
     if stem.isEmpty { stem = "video" }
     stem = String(stem.prefix(80))
-    var u = dir.appendingPathComponent("\(stem).\(ext)"), n = 2
-    while FM.fileExists(atPath: u.path) { u = dir.appendingPathComponent("\(stem)_\(n).\(ext)"); n += 1 }
+    let dot = ext.isEmpty ? "" : ".\(ext)"
+    var u = dir.appendingPathComponent(stem + dot), n = 2
+    while FM.fileExists(atPath: u.path) { u = dir.appendingPathComponent("\(stem)_\(n)\(dot)"); n += 1 }
     return u
 }
 
@@ -110,6 +112,24 @@ func spokenText(_ video: URL, root: String) -> String {
     return ""
 }
 
+// What a file is, with a small picture of it. Pictures Claude can't open (an iPhone's HEIC, TIFF…) become JPEGs.
+private func describe(_ file: URL, _ name: String) async -> [String: Any] {
+    var u = file, thumb: Data?
+    let t = UTType(filenameExtension: file.pathExtension.lowercased())
+    var kind = "file"
+    if t?.conforms(to: .image) == true, t?.conforms(to: .svg) != true, let src = CGImageSourceCreateWithURL(file as CFURL, nil) {
+        kind = "picture"
+        func made(_ px: Int) -> CGImage? { CGImageSourceCreateThumbnailAtIndex(src, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: px] as CFDictionary) }
+        if let i = made(64) { thumb = jpeg(i, 0.6) }
+        if !["png", "jpg", "jpeg", "gif", "webp"].contains(file.pathExtension.lowercased()), let i = made(4096), let d = jpeg(i, 0.92) {
+            let to = freeName(file.deletingLastPathComponent(), file.deletingPathExtension().lastPathComponent + ".jpg")
+            if (try? d.write(to: to, options: .atomic)) != nil { try? FM.removeItem(at: file); u = to }
+        }
+    } else if t?.conforms(to: .movie) == true { kind = "video"; thumb = await frames(file, at: [0.5], size: 64).first?.1 }
+    else if t?.conforms(to: .audio) == true { kind = "sound" }
+    return ["path": u.path, "name": name, "kind": kind, "thumb": thumb.map { "data:image/jpeg;base64," + $0.base64EncodedString() } ?? ""]
+}
+
 extension Tools {
     private func token(_ u: URL) -> String {
         if let t = studio.offered.first(where: { $0.value == u })?.key { return t }
@@ -140,6 +160,7 @@ extension Tools {
             guard let w = window() else { return }
             p.beginSheetModal(for: w) { [weak self] r in if r == .OK, let u = p.url { self?.event(["kind": "studioRoot", "path": (u.path as NSString).abbreviatingWithTildeInPath]) } }
         case "studioAdd": studioAdd(m)
+        case "attAdd": attAdd(m)
         case "studioCover":
             guard let u = studioVideo(m["path"], root: root) else { event(["kind": "studio", "id": id, "type": "cover", "which": m["which"] as? String ?? "", "missing": true]); return }
             let which = m["which"] as? String ?? ""
@@ -187,6 +208,8 @@ extension Tools {
             guard let u = studioVideo(m["path"], root: root) else { gone(); return }
             NSWorkspace.shared.activateFileViewerSelecting([u])
         case "studioGrade": studioGrade(m)
+        case "studioCheck": studioCheck(m)
+        case "studioScreen": studioScreen(m)
         case "pubList": dmCall(m, method: "GET", path: "/api/ledger/publish", body: nil) { [weak self] obj, err in
             var e = obj ?? [:]; e["kind"] = "pubList"; e["error"] = err; self?.event(e)
         }
@@ -200,6 +223,42 @@ extension Tools {
         case "mcpAdd": mcpAdd()
         default: break
         }
+    }
+
+    // Files that go along with a message to Claude: picked, dropped or pasted, copied into <editing folder>/.studio-files/<date>
+    // so they're still there when a later edit needs them. Always answers once, also when nothing was added.
+    private func attAdd(_ m: [String: Any]) {
+        let key = m["key"] as? String ?? ""
+        func answer(_ files: [[String: Any]], _ error: String = "") { event(["kind": "att", "key": key, "files": files, "error": error]) }
+        let rootURL = URL(fileURLWithPath: expand(m["root"] as? String ?? "")).resolvingSymlinksInPath().standardizedFileURL
+        var isDir: ObjCBool = false
+        guard let r = m["root"] as? String, !r.isEmpty, FM.fileExists(atPath: rootURL.path, isDirectory: &isDir), isDir.boolValue else { answer([], "Your editing folder wasn't found. Check it in Settings, under Editing."); return }
+        let dir = rootURL.appendingPathComponent(".studio-files/\(stamp("yyyy-MM-dd"))", isDirectory: true)
+        func bring(_ urls: [URL], _ pasted: (String, Data)? = nil) {
+            Task.detached(priority: .userInitiated) { [weak self] in
+                var done: [[String: Any]] = [], bad: [String] = []
+                try? FM.createDirectory(at: dir, withIntermediateDirectories: true)
+                for u in urls.prefix(20) {
+                    var d: ObjCBool = false
+                    guard FM.fileExists(atPath: u.path, isDirectory: &d), !d.boolValue else { bad.append(u.lastPathComponent); continue }
+                    do { let to = freeName(dir, u.lastPathComponent); try FM.copyItem(at: u, to: to); done.append(await describe(to, u.lastPathComponent)) } catch { bad.append(u.lastPathComponent) }
+                }
+                if let (name, data) = pasted {
+                    do { let to = freeName(dir, name); try data.write(to: to, options: .atomic); done.append(await describe(to, name)) } catch { bad.append(name) }
+                }
+                let (files, missed) = (done, bad)
+                await MainActor.run { [weak self] in self?.event(["kind": "att", "key": key, "files": files, "error": missed.isEmpty ? "" : "Couldn't add \(missed.joined(separator: ", "))."]) }
+            }
+        }
+        if let b = m["data"] as? String {
+            guard b.count < 90_000_000, let d = Data(base64Encoded: b), !d.isEmpty else { answer([], "That file couldn't be read."); return }
+            bring([], (((m["name"] as? String ?? "pasted.png") as NSString).lastPathComponent, d)); return
+        }
+        if let t = m["tokens"] as? [String] { bring(t.compactMap { studio.offered.removeValue(forKey: $0) }); return }
+        guard let w = window() else { answer([]); return }
+        let p = NSOpenPanel()
+        p.allowsMultipleSelection = true; p.canChooseDirectories = false; p.prompt = "Add"; p.message = "Pick images, clips, songs or documents to give Claude."
+        p.beginSheetModal(for: w) { r in if r == .OK { bring(p.urls) } else { answer([]) } }
     }
 
     private func studioAdd(_ m: [String: Any]) {
@@ -302,10 +361,15 @@ extension Tools {
         func say(_ x: [String: Any]) { event(x.merging(["kind": "studio", "id": id, "type": "job"]) { a, _ in a }) }
         guard id.range(of: "^[A-Za-z0-9_-]{6,64}$", options: .regularExpression) != nil, studio.uploads[id] == nil else { return }
         guard let u = studioVideo(m["path"], root: m["root"]) else { say(["status": "failed", "error": "That video isn't in your editing folder any more."]); return }
-        guard let body = try? JSONSerialization.data(withJSONObject: ["id": id, "account": m["account"] as? String ?? "", "caption": m["caption"] as? String ?? "", "cover": m["cover"] as? Double ?? 0, "due": m["due"] as? Double ?? 0] as [String: Any]) else { return }
+        guard let body = try? JSONSerialization.data(withJSONObject: ["id": id, "account": m["account"] as? String ?? "", "caption": m["caption"] as? String ?? "", "cover": m["cover"] as? Double ?? 0, "due": m["due"] as? Double ?? 0, "trial": m["trial"] as? String ?? ""] as [String: Any]) else { return }
         dmCall(m, method: "POST", path: "/api/ledger/publish", body: body) { [weak self] obj, err in
             guard let self else { return }
             if let err { say(["status": "failed", "error": err]); return }
+            // A server from before trial reels would post it to everyone: take it back while it still has no video.
+            if let want = m["trial"] as? String, !want.isEmpty, obj?["trial"] as? String != want {
+                self.dmCall(m, method: "DELETE", path: "/api/ledger/publish/\(id)", body: nil) { _, _ in }
+                say(["status": "failed", "error": "Your DM server needs its update before it can post trial reels. Nothing was posted."]); return
+            }
             if obj?["status"] as? String == "queued" { say(obj ?? [:]); return }
             guard var req = self.dmRequest(m, method: "PUT", path: "/api/ledger/publish/\(id)/video") else { return }
             req.timeoutInterval = 1200

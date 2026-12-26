@@ -23,7 +23,7 @@ window.webkit = { messageHandlers: { ledger: { postMessage: (m) => {
 """
 
 async def new_page(b, init_data=None, native=True, w=1320, h=860):
-    ctx = await b.new_context(viewport={"width": w, "height": h})
+    ctx = await b.new_context(reduced_motion="reduce", viewport={"width": w, "height": h})
     pg = await ctx.new_page()
     errs = []
     pg.on("pageerror", lambda e: errs.append(str(e)))
@@ -297,7 +297,7 @@ async def main():
             await ctx.close()
 
         # ---------- 10. browser (non-native) mode persists in localStorage ----------
-        ctx = await b.new_context(viewport={"width": 1320, "height": 860}); pg = await ctx.new_page()
+        ctx = await b.new_context(reduced_motion="reduce", viewport={"width": 1320, "height": 860}); pg = await ctx.new_page()
         await pg.goto(URL); await pg.click("text=Try it with sample data"); await pg.wait_for_timeout(400)
         await pg.reload(); await pg.wait_for_timeout(300)
         check("browser mode: sample data persisted across reload", await pg.evaluate("S.campaigns.length") == 3)
@@ -811,6 +811,12 @@ async def main():
             "settings": {"syncHours": 7, "taxPct": 500, "side": "nope", "weekStart": 3}})
         check("bad settings fixed on load", await pg.evaluate("[S.settings.syncHours, S.settings.taxPct, S.settings.side, S.settings.weekStart]") == [3, 60, "month", 1])
         await pg.click(".tab[data-view=settings]"); await pg.wait_for_timeout(150)
+        await pg.select_option("[data-set=syncHours]", "0.5"); await pg.wait_for_timeout(100)
+        check("sync every 30 minutes is kept", await pg.evaluate("[S.settings.syncHours, normalize(JSON.parse(JSON.stringify(S))).settings.syncHours]") == [0.5, 0.5] and await pg.locator("[data-set=syncHours]").input_value() == "0.5" and "every 30 minutes while" in await pg.inner_text("#acctBox"))
+        await pg.evaluate(f"ledgerSocial({json.dumps(status)}); ledgerSocial({{type: 'syncDone'}}); S.alerts.sent['reels:asked'] = today()")
+        due = "(m) => { S.social.lastSync = new Date(Date.now() - m * 60e3).toISOString(); social.syncing = false; window.__MSGS__ = []; maybeAutoSync(); return window.__MSGS__.some((x) => x.social && x.social.op === 'sync'); }"
+        check("it syncs after 31 minutes, not after 29", [await pg.evaluate(due, 29), await pg.evaluate(due, 31)] == [False, True])
+        await pg.evaluate("ledgerSocial({type: 'syncDone'})")
         await pg.select_option("[data-set=syncHours]", "0"); await pg.wait_for_timeout(100)
         await pg.evaluate(f"window.__MSGS__ = []; ledgerSocial({json.dumps(status)})"); await pg.wait_for_timeout(100)
         check("sync set to manual: no automatic sync", not any(m.get("social", {}).get("op") == "sync" for m in await pg.evaluate("window.__MSGS__")))
@@ -824,7 +830,7 @@ async def main():
         await pg.click(".tab[data-view=overview]"); await pg.wait_for_timeout(150)
         check("goal shown on Home", await pg.locator(".hm .track").count() == 1 and "of $400" in await pg.locator(".hm").inner_text(), await pg.locator(".hm").inner_text())
         await pg.click(".tab[data-view=earnings]"); await pg.wait_for_timeout(150)
-        check("tax set-aside shown on earnings", "Set aside $25 for taxes" in await pg.locator(".stats").inner_text())
+        check("tax set-aside shown on earnings", "Set aside $25 for taxes" in await pg.locator(".stats").first.inner_text())
         await pg.click(".tab[data-view=settings]"); await pg.wait_for_timeout(150)
         await pg.select_option("[data-set=defaultPlatform]", "Instagram")
         await pg.evaluate("postForm()"); await pg.wait_for_timeout(200)
@@ -858,6 +864,7 @@ async def main():
         await pg.hover("#growChart .hit[data-i='29']"); tip = await pg.locator("#growChart .gtip").inner_text(); check("hovering a day tells its views, earnings and videos", all(x in tip for x in ["Views", "Earned", "Posted", "$"]), tip)
         sq = await pg.evaluate("[document.querySelectorAll('#squares .sq').length, document.querySelectorAll('#squares .sq.s3').length, document.querySelectorAll('#squares .sq.s2').length, daysBetween(weekStartOf(today()), today()) + 1, Math.abs($('squares').clientWidth - $('squares').querySelector('svg').getBoundingClientRect().width), document.querySelector('.yr').getBoundingClientRect().width / document.querySelector('.yr').getBoundingClientRect().height]"); check("posting squares: whole weeks, darker with more videos, filling a wide card", sq[0] % 7 == sq[3] % 7 and sq[0] > 84 and sq[1] == 1 and sq[2] == 2 and sq[4] <= 1 and sq[5] > 1.6, sq)
         last = sq[0] - 1; await pg.hover(f"#squares .hit[data-i='{last}']"); tip = await pg.locator("#squares .gtip").inner_text(); check("a square tells that day's story", "3 videos" in tip and "Earned" in tip, tip)
+        check("the ring around the last square isn't cut off", await pg.evaluate("(() => { const v = document.querySelector('#squares svg'), r = document.querySelector('#squares .hit.on').getBoundingClientRect(), c = v.closest('.card').getBoundingClientRect(); return getComputedStyle(v).overflow === 'visible' && r.right + 2 < c.right && r.bottom + 2 < c.bottom; })()"))
         await pg.hover(".hm .big"); await pg.focus("#squares svg"); await pg.keyboard.press("ArrowUp"); await pg.keyboard.press("ArrowLeft"); check("arrow keys move by day and by week", await pg.locator("#squares .hit.on").get_attribute("data-i") == str(last - 7)); await pg.keyboard.press("Escape")
         await pg.click(f"#squares .hit[data-i='{last}']"); check("clicking a square opens that day", await pg.evaluate("[view, calDay === today()]") == ["plan", True]); await pg.click(".tab[data-view=overview]"); await pg.wait_for_timeout(80)
         nw = await pg.locator(".newest").inner_text(); check("the newest video has its own card and isn't repeated in Taking off", "big one" in nw and "big one" not in await pg.locator(".off").inner_text(), nw)
@@ -906,9 +913,9 @@ async def main():
         check("old views aren't in the last 30 days", await pg.evaluate("rangeStats(addDays(today(), -29), today()).views") == 21000 + 90000)
         check("a bar per day for 30 days", await pg.locator("#anaChart svg").count() == 1 and await pg.locator("#anaChart .bar").count() >= 3 and await pg.locator("#anaChart .hit").count() == 30)
         dd = await pg.evaluate("(() => { const r = rangeStats(today(), today()); return [compact(r.views), money(Math.round(r.earned)), String(r.videos)]; })()"); base = await pg.locator("#anaMetric .v").all_inner_texts()
-        box = await pg.locator("#anaChart").bounding_box(); await pg.hover("#anaChart .hit[data-i='29']"); await pg.wait_for_timeout(60); hv = await pg.locator("#anaMetric .v").all_inner_texts(); tip = await pg.locator("#anaChart .gtip").inner_text()
+        await pg.wait_for_timeout(350); box = await pg.locator("#anaChart").bounding_box(); await pg.hover("#anaChart .hit[data-i='29']"); await pg.wait_for_timeout(60); hv = await pg.locator("#anaMetric .v").all_inner_texts(); tip = await pg.locator("#anaChart .gtip").inner_text()
         check("hovering a day puts that day in the big numbers", hv[:3] == dd, (hv, dd)); check("…and its views, money and top videos in the tip", "Earned" in tip and "big one" in tip and dd[1].strip("$") in tip and await pg.locator("#anaChart .gtip img[src='x'], #anaChart .gtip .tt b").count() == 0, tip)
-        check("hovering doesn't move the page", await pg.locator("#anaChart").bounding_box() == box); await pg.hover(".filters"); await pg.wait_for_timeout(60); check("leaving the chart brings the period back", await pg.locator("#anaMetric .v").all_inner_texts() == base)
+        now = await pg.locator("#anaChart").bounding_box(); check("hovering doesn't move the page", now == box, (box, now, await pg.evaluate("[document.querySelector('.main').scrollTop, scrollY]"))); await pg.hover(".filters"); await pg.wait_for_timeout(60); check("leaving the chart brings the period back", await pg.locator("#anaMetric .v").all_inner_texts() == base)
         await pg.focus("#anaChart svg"); await pg.keyboard.press("ArrowLeft"); await pg.keyboard.press("ArrowLeft"); check("arrow keys read the days too", await pg.locator("#anaChart .hit.on").get_attribute("data-i") == "28"); await pg.keyboard.press("Escape")
         w = await pg.evaluate("[...document.querySelectorAll('.mt')].map(x => Math.round(x.getBoundingClientRect().width)).concat([...document.querySelectorAll('.eng .stat')].map(x => Math.round(x.getBoundingClientRect().width)))"); check("the number boxes are even", max(w[:4]) - min(w[:4]) <= 1 and max(w[4:]) - min(w[4:]) <= 1, w)
         r30 = await pg.evaluate("(() => { const f = addDays(today(), -29), t = today(), r = rangeStats(f, t), m = payMix(f, t), g = gains(f, t); return [r.postPay, m.base + m.bonus + m.cpm, r.views, g.reduce((a, x) => a + x.g, 0)]; })()"); check("the money split and the videos add up to the totals", abs(r30[0] - r30[1]) < .01 and r30[2] == r30[3], r30)
@@ -976,13 +983,13 @@ async def main():
         await pg.evaluate("S.editing = {}; window.__MSGS__ = []"); await go(pg, "editing"); await pg.wait_for_timeout(150)
         check("Editing asks Swift for your chats", any(m.get("tool", {}).get("op") == "chats" for m in await pg.evaluate("window.__MSGS__")))
         check("no chats: campaigns are listed", await pg.locator("[data-ed=k]").count() == 1)
-        chats = [{"title": "Nova", "cwd": "/Users/x/editing", "cli": "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa", "folder": "Nova", "last": 0, "report": "Clip #5 rendered"},
-                 {"title": "LuMo", "cwd": "/Users/x/editing/LuMo", "cli": "bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb", "folder": "LuMo", "last": 0, "report": ""},
+        chats = [{"title": "Nova", "cwd": "/Users/x/editing", "cli": "9297b23a-dd41-4ab5-af41-cc2a2b7e01e9", "folder": "Nova", "last": 0, "report": "Koprez #5 rendered"},
+                 {"title": "LuMo", "cwd": "/Users/x/editing/LuMo", "cli": "05f51dfb-38f1-4bc1-a64d-f3658054185a", "folder": "LuMo", "last": 0, "report": ""},
                  {"title": "<img src=x onerror=alert(1)>", "cwd": "/x", "cli": "bad id!", "folder": ""}]
         await pg.evaluate(f"ledgerTool({{kind: 'chats', chats: {json.dumps(chats)}}})"); await pg.wait_for_timeout(150)
         names = await pg.locator(".ed-list button").all_inner_texts()
         check("your chats are listed instead of campaigns", len(names) == 2 and names[0].startswith("Nova") and names[1].startswith("LuMo") and await pg.locator("[data-ed=k]").count() == 0, names)
-        check("it says it picks up from that chat", "Picks up from your Nova chat" in await pg.locator("#edMsgs").inner_text() and "Clip #5" in await pg.locator("#edMsgs").inner_text())
+        check("it says it picks up from that chat", "Picks up from your Nova chat" in await pg.locator("#edMsgs").inner_text() and "Koprez #5" in await pg.locator("#edMsgs").inner_text())
         check("chat times fit inside the sidebar", await pg.evaluate("(() => { const L = ledgerTool; L({kind: 'chats', chats: " + json.dumps([{**c, "last": 1, "title": c["title"] + " with a very long chat name that keeps going"} for c in chats[:2]]) + "}); const side = document.querySelector('.ed-side').getBoundingClientRect(), ok = [...document.querySelectorAll('.ed-list small')].every(x => x.textContent && x.getBoundingClientRect().right <= side.right && x.scrollWidth <= x.clientWidth + 1); L({kind: 'chats', chats: " + json.dumps(chats[:2]) + "}); return ok; })()"))
         await pg.click("[data-ed='chat:lumo']"); await pg.wait_for_timeout(100)
         await pg.evaluate("window.__MSGS__ = []"); await pg.fill("#edIn", "edit the new clips"); await pg.keyboard.press("Enter"); await pg.wait_for_timeout(150)

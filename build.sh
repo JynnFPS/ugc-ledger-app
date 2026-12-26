@@ -10,7 +10,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 ARCHS="$(uname -m)"; [ "$2" = universal ] && ARCHS="arm64 x86_64"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT; PIDS=""
 for A in $ARCHS; do
-  swiftc -O -parse-as-library -target "$A-apple-macos13.0" "$SRC/app/App.swift" "$SRC/app/Social.swift" "$SRC/app/Tools.swift" "$SRC/app/Extras.swift" "$SRC/app/Studio.swift" "$SRC/app/MCP.swift" "$SRC/app/DMs.swift" "$SRC/app/Timeline.swift" -o "$T/$A" -framework Cocoa -framework WebKit -framework PDFKit -framework UserNotifications &
+  swiftc -O -parse-as-library -target "$A-apple-macos13.0" "$SRC/app/App.swift" "$SRC/app/Social.swift" "$SRC/app/Tools.swift" "$SRC/app/Extras.swift" "$SRC/app/Studio.swift" "$SRC/app/MCP.swift" "$SRC/app/DMs.swift" "$SRC/app/Timeline.swift" "$SRC/app/MenuBar.swift" "$SRC/app/Check.swift" "$SRC/app/Screens.swift" "$SRC/app/Finds.swift" -o "$T/$A" -framework Cocoa -framework WebKit -framework PDFKit -framework UserNotifications &
   PIDS="$PIDS $!"
 done
 for P in $PIDS; do wait "$P"; done
@@ -36,8 +36,8 @@ cat > "$APP/Contents/Info.plist" <<IP
   <key>CFBundleIdentifier</key><string>com.jynn.ugcledger</string>
   <key>CFBundleExecutable</key><string>UGCLedger</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleVersion</key><string>25</string>
-  <key>CFBundleShortVersionString</key><string>2.19.2</string>
+  <key>CFBundleVersion</key><string>41</string>
+  <key>CFBundleShortVersionString</key><string>2.30</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.finance</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>

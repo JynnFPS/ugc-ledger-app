@@ -46,6 +46,8 @@ struct Video {
     var id: String, url: String, title: String, postedOn: String
     var views: Int?, likes: Int?, comments: Int?, shares: Int?
     var at: Int? = nil         // when it was posted, in seconds
+    var skip: Double? = nil    // Reels: the percent of plays that left in the first 3 seconds
+    var watch: Double? = nil   // Reels: seconds watched on average
     var thumb: String? = nil   // the cover picture's address; it stops working after a few days
     var json: [String: Any] {
         var d: [String: Any] = ["id": id, "url": url, "title": title, "postedOn": postedOn]
@@ -53,6 +55,8 @@ struct Video {
         if let likes { d["likes"] = likes }
         if let comments { d["comments"] = comments }
         if let shares { d["shares"] = shares }
+        if let skip { d["skip"] = skip }
+        if let watch { d["watch"] = watch }
         if let at { d["at"] = at }
         if let thumb { d["thumb"] = thumb }
         return d
@@ -729,6 +733,10 @@ final class Social {
         // for a page (a post from before the account was professional does it), that page is read without them, and
         // only the 30 newest posts are then asked one by one.
         let base = "id,permalink,timestamp,media_type,thumbnail_url,like_count,comments_count", inside = ",insights.metric(views,shares)"
+        // Skip rate and watch time only exist on Reels, and a page with anything else on it can be refused for asking.
+        // Then the page is read the usual way, and the newest Reels are asked one by one.
+        let reels = "ig_reels_avg_watch_time,reels_skip_rate", richer = ",insights.metric(views,shares,\(reels))"
+        var rich = true, askEach = 12
         var caption = ",caption", out: [Video] = [], after: String? = nil, seen = Set<String>(), position = 0
         func page(_ fields: String) async throws -> [String: Any] {
             var q = ["fields": fields, "limit": "50", "access_token": t.access]
@@ -738,7 +746,12 @@ final class Social {
         for n in 0..<20 {
             var r: [String: Any]
             do {
-                do { r = try await page(base + caption + inside) }
+                do {
+                    if rich {
+                        do { r = try await page(base + caption + richer) }
+                        catch let e as SocialError where !e.relink && !e.limited { rich = false; r = try await page(base + caption + inside) }
+                    } else { r = try await page(base + caption + inside) }
+                }
                 catch let e as SocialError where !e.relink && !e.limited {
                     do { r = try await page(base + caption) }
                     catch let e as SocialError where !e.relink && !e.limited && !caption.isEmpty {
@@ -756,6 +769,12 @@ final class Social {
                 else if position < 30, m["media_type"] as? String != "CAROUSEL_ALBUM",
                         let ins = try? await HTTP.call("\(g)/\(v.id)/insights", query: ["metric": "views,shares", "access_token": t.access]) {
                     Parse.insights(ins, into: &v)
+                }
+                if !rich, askEach > 0, v.skip == nil, m["media_type"] as? String == "VIDEO" {
+                    askEach -= 1
+                    do { Parse.insights(try await HTTP.call("\(g)/\(v.id)/insights", query: ["metric": reels, "access_token": t.access]), into: &v) }
+                    catch let e as SocialError where e.relink || e.limited { askEach = 0 }
+                    catch {}   // too new, or not a Reel
                 }
                 position += 1
                 out.append(v)
@@ -797,6 +816,10 @@ enum Parse {
     static func insights(_ ins: [String: Any], into v: inout Video) {
         for row in (ins["data"] as? [[String: Any]]) ?? [] {
             let value = int((row["values"] as? [[String: Any]])?.first?["value"]) ?? int((row["total_value"] as? [String: Any])?["value"])
+            let raw = (((row["values"] as? [[String: Any]])?.first?["value"] ?? (row["total_value"] as? [String: Any])?["value"]) as? NSNumber)?.doubleValue ?? 0
+            // 0 means Instagram hasn't worked it out yet. A share comes as 38.2 or 0.382, a time in milliseconds.
+            if row["name"] as? String == "reels_skip_rate", raw > 0 { v.skip = min(100, raw <= 1 ? raw * 100 : raw) }
+            if row["name"] as? String == "ig_reels_avg_watch_time", raw > 0 { v.watch = raw >= 200 ? raw / 1000 : raw }
             if row["name"] as? String == "views" { v.views = value }
             if row["name"] as? String == "shares" { v.shares = value }
         }

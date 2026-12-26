@@ -42,10 +42,12 @@ What came in since you last looked, this month against your goal, your newest vi
 - Point at a square or a bar for that day. Click it to open the calendar.
 - Lighter bars are days before the app started counting, so they're estimates.
 - **Plan a follow-up** appears on a video up to 2 days old that already beats 3 in 4 of the campaign's older ones. It needs 8 older videos to compare with.
-- **Close to a bonus:** a Mac notification tells you when a video gets close and when it gets there, while the app is open.
+- **Close to a bonus:** a notification tells you when a video gets close and when it gets there, while the app is open.
 - **Weekly recap** covers the last finished week.
 
 ## Studio
+
+> **On Windows** the video editor isn't available yet, so Studio takes finished videos: Claude grades them, they're compared with your last posts, and you pick when they go out. Anything below about editing, hooks or the timeline is Mac only. If a video from an iPhone shows no picture, export it as H.264 (called "Most Compatible" on the phone).
 
 Drop a raw video anywhere on the window. It's copied into the campaign's folder, then Claude edits it with the [ugc-editor](https://github.com/JynnFPS/ugc-editor) skill and grades it against your best videos.
 
@@ -83,7 +85,7 @@ When someone comments your word, your server sends them your link in a DM.
 - **Results:** DMs sent, followers, and how many people tapped your link, for each video.
 - **Automations:** your link, the words, follow first, reminders and public replies, next to a preview of what people get. Changes go live when you press **Save**.
 
-This runs on [your own server](https://github.com/JynnFPS/auto-dm), so it works while your Mac is off. The page takes you through making one on Railway and setting up Meta, checking each step. After that, **Connect my server** asks for its address and password once.
+This runs on [your own server](https://github.com/JynnFPS/auto-dm), so it works while your computer is off. The page takes you through making one on Railway and setting up Meta, checking each step. After that, **Connect my server** asks for its address and password once.
 
 ## Phone page and media kit
 
@@ -112,32 +114,35 @@ Accounts belong to a campaign. Link them in the campaign's setup or in **Setting
 
 ## Your data and backups
 
-Everything is in `~/Library/Application Support/UGC Ledger/data.json`. Installing a new version never touches it.
+Everything is in one file. On a Mac it's `~/Library/Application Support/UGC Ledger/data.json`, and on Windows `%APPDATA%\UGC Ledger\data.json`. Installing a new version never touches it.
 
 - **Every day:** a copy from before that day's first change is kept in `backups/`, for the last 30 days.
 - **Before an import or Delete everything:** another copy, for the last 20.
 - **If the file is ever damaged:** it's set aside and the newest good backup opens instead.
 - **By hand:** export or import a backup in Settings.
 
-App keys and sign-ins are in your Mac's Keychain, never in this file or its backups.
+App keys and sign-ins are never in this file or its backups. A Mac keeps them in the Keychain. On Windows they're in `sign-ins.json`, encrypted by Windows for your user account, so they only open there.
+
+Uninstalling on Windows leaves your data where it is. Delete the `UGC Ledger` folder yourself if you want it gone.
 
 ## Shortcuts
 
-| Keys | What it does |
-|---|---|
-| ⌘N | New campaign |
-| ⇧⌘P | Log a post |
-| ⇧⌘Y | Log a payment |
-| ⇧⌘E | Export a backup |
-| ⇧⌘I | Import a backup |
-| ⌘, | Settings |
-| ⌘R | Reload |
+| Mac | Windows | What it does |
+|---|---|---|
+| ⌘K | Ctrl+K | Search |
+| ⌘N | Ctrl+N | New campaign |
+| ⇧⌘P | Ctrl+Shift+P | Log a post |
+| ⇧⌘Y | Ctrl+Shift+Y | Log a payment |
+| ⇧⌘E | Ctrl+Shift+E | Export a backup |
+| ⇧⌘I | Ctrl+Shift+I | Import a backup |
+| ⌘, | Ctrl+, | Settings |
+| ⌘R | Ctrl+R | Reload |
 
 Tab reaches every card and row, Enter opens it, and Escape closes it.
 
 ## For developers
 
-One web page in a small Swift window. No frameworks, packages or build tools beyond Apple's Command Line Tools.
+One web page, in a small Swift window on the Mac and a small Electron window on Windows. The page has no frameworks, and the Mac app needs nothing beyond Apple's Command Line Tools.
 
 | File | What's in it |
 |---|---|
@@ -150,6 +155,12 @@ One web page in a small Swift window. No frameworks, packages or build tools bey
 | `app/DMs.swift` | The Auto-DMs page's requests |
 | `app/MCP.swift` | Lets Claude Code read your numbers, read-only |
 | `app/Extras.swift` | Notifications, statement PDFs and the phone page's QR code |
+| `app/MenuBar.swift` | The menu at the top of the screen |
+| `app/Check.swift`, `app/Screens.swift` | Comparing a video with your last ones |
+| `app/Finds.swift` | Hooks and sounds that are doing well |
+| `windows/main.js` | Windows: the window, saving, and small jobs like PDFs and covers |
+| `windows/lib/` | Windows: the same parts as the Swift files, in JavaScript |
+| `windows/page.js` | Windows: makes its page from `app/index.html`, swapping the words that only fit a Mac |
 
 | To do this | Run |
 |---|---|
@@ -160,7 +171,7 @@ One web page in a small Swift window. No frameworks, packages or build tools bey
 
 ### Tests
 
-They open the page in Chromium with made-up data. Nothing leaves your Mac.
+They open the page in Chromium with made-up data. Nothing leaves your computer.
 
 ```bash
 pip install playwright && playwright install chromium
@@ -169,6 +180,14 @@ python3 tests/studiotest.py  # Studio
 python3 tests/edtest.py      # the editor
 python3 tests/dmtest.py      # Auto-DMs
 python3 tests/pagetest.py    # video pages, hooks and colors
+```
+
+The rest of `tests/` covers one feature each and runs the same way. On Windows, from the `windows` folder:
+
+```bash
+npm install
+npm test        # opens the real app and uses it, with made-up data
+npm run dist    # makes dist/UGC-Ledger-Setup.exe
 ```
 
 `tests/dmlive.py` runs the app's Swift code against a real copy of the server: `DM_SERVER=<its folder> python3 tests/dmlive.py`.

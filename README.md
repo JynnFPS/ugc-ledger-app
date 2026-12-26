@@ -6,12 +6,14 @@
 </p>
 
 <h3 align="center">Edit the video, post it, and know exactly what it earned.</h3>
-<p align="center">A free Mac app for people who make UGC for brands.</p>
+<p align="center">A free app for people who make UGC for brands. For Mac and Windows.</p>
 
 <p align="center">
   <a href="https://github.com/JynnFPS/ugc-ledger-app/releases/latest/download/UGC-Ledger.dmg"><img src="docs/download.png" alt="Download for Mac" width="230"></a>
+  &nbsp;
+  <a href="https://github.com/JynnFPS/ugc-ledger-app/releases/latest/download/UGC-Ledger-Setup.exe"><img src="docs/download-windows.png" alt="Download for Windows" width="230"></a>
 </p>
-<p align="center">macOS 13 or newer, Apple and Intel &nbsp;·&nbsp; <a href="#install">How to open it</a> &nbsp;·&nbsp; <a href="GUIDE.md">Full guide</a> &nbsp;·&nbsp; <a href="https://github.com/JynnFPS/ugc-ledger-app/releases">What's new</a></p>
+<p align="center">macOS 13 or newer, or Windows 10 and 11 &nbsp;·&nbsp; <a href="#install">How to open it</a> &nbsp;·&nbsp; <a href="GUIDE.md">Full guide</a> &nbsp;·&nbsp; <a href="https://github.com/JynnFPS/ugc-ledger-app/releases">What's new</a></p>
 
 <p align="center"><img src="docs/tour.webp" alt="A tour of the app: a raw clip is dropped in, Claude edits and grades it, the timeline plays, commenters get a link, views turn into earnings, and a list shows who owes what" width="100%"></p>
 
@@ -26,7 +28,7 @@ Put in the deal once: base pay, the views a video needs, bonuses, pay per 1,000 
 
 ## Drop in a raw clip. Get back a finished edit.
 
-Studio hands your clip to Claude, which cuts the pauses, adds captions and grades the result against your best videos. Approve it, or say what to fix.
+Studio hands your clip to Claude, which cuts the pauses, adds captions and grades the result against your best videos. Approve it, or say what to fix. *(Editing is on Mac only for now. On Windows, bring in finished videos and Claude grades them.)*
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/review-dark.webp">
@@ -42,7 +44,7 @@ Want to change something yourself, or try the same edit with three different hoo
 
 ## Someone comments. They get your link.
 
-Pick a word, and everyone who comments it gets your link in a DM. Ask them to follow first, remind the ones who didn't tap, and see how many did. It runs on your own small server, so it works while your Mac is off.
+Pick a word, and everyone who comments it gets your link in a DM. Ask them to follow first, remind the ones who didn't tap, and see how many did. It runs on your own small server, so it works while your computer is off.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/dms-dark.webp">
@@ -90,13 +92,27 @@ A payout statement for the brand, a summary page for your phone, and a media kit
 
 ## Install
 
+**On a Mac**
+
 1. **[Download UGC Ledger](https://github.com/JynnFPS/ugc-ledger-app/releases/latest/download/UGC-Ledger.dmg)**, open it, and drag the app onto Applications.
 2. Open it. Your Mac says it can't check the app, because it isn't from the App Store. Press **Done**.
 3. Go to **System Settings > Privacy & Security**, scroll down, and press **Open Anyway**. You only do this once.
 
+**On Windows**
+
+1. **[Download UGC Ledger](https://github.com/JynnFPS/ugc-ledger-app/releases/latest/download/UGC-Ledger-Setup.exe)** and open it.
+2. Windows may say it protected your PC, because the app isn't signed with a paid certificate. Press **More info**, then **Run anyway**. You only do this once per version.
+3. It installs for you only, without an administrator password, and opens by itself.
+
 Then add your first campaign, or press **Try it with sample data** to look around.
 
-**Updating?** Drag the new version over the old one. Your data stays where it is.
+**Updating?** On a Mac, drag the new version over the old one. On Windows, run the new installer. Your data stays where it is.
+
+**Moving between the two?** Export a backup in Settings on one and import it on the other. Then connect your accounts again, since sign-ins stay on the computer they were made on.
+
+### What's different on Windows
+
+Everything works the same except video editing. The [video editor](https://github.com/JynnFPS/ugc-editor) only runs on a Mac, so Claude can't edit raw clips on Windows, and the timeline, Try 3 hooks and rising sounds aren't there. You can still add finished videos, have them graded, check them against your last posts, and schedule them.
 
 ## What you need for each part
 
@@ -107,15 +123,16 @@ Start with none of it. Add a part when you want it, and the app walks you throug
 | Track campaigns, earnings, paydays and plans | Nothing else | Free |
 | Get Instagram views and run auto-DMs | [Your own server](https://github.com/JynnFPS/auto-dm) and a Meta developer app | Railway: free for 30 days, then $5 a month |
 | Get YouTube and TikTok views | A free developer key for each | Free |
-| Edit and grade videos in Studio | [Claude Code](https://claude.com/claude-code) and the [video editor](https://github.com/JynnFPS/ugc-editor) | A Claude plan |
+| Grade finished videos and read briefs | [Claude Code](https://claude.com/claude-code) | A Claude plan |
+| Have Claude edit raw clips (Mac) | Claude Code and the [video editor](https://github.com/JynnFPS/ugc-editor) | A Claude plan |
 
 > [!NOTE]
-> Two parts of the app are ahead of the public tools they rely on: **the timeline and Try 3 hooks** need a newer [video editor](https://github.com/JynnFPS/ugc-editor), and **posting on a schedule** needs a newer [server](https://github.com/JynnFPS/auto-dm). Everything else on this page works today. Until then, ask Claude for changes and post the finished video yourself.
+> Two parts of the app are ahead of the public tools they rely on: **the timeline and Try 3 hooks** need a newer [video editor](https://github.com/JynnFPS/ugc-editor), and **posting on a schedule and trial reels** need a newer [server](https://github.com/JynnFPS/auto-dm). Everything else on this page works today. Until then, ask Claude for changes and post the finished video yourself.
 
 ## Your data stays yours
 
-- Campaigns, earnings and payments are in one file on your Mac, backed up every day you use the app. There's no UGC Ledger account.
-- Sign-ins are kept in your Mac's Keychain, never in that file or its backups.
+- Campaigns, earnings and payments are in one file on your computer, backed up every day you use the app. There's no UGC Ledger account.
+- Sign-ins are kept in the Keychain on a Mac and encrypted by Windows on a PC, never in that file or its backups.
 - If you connect a server, it's your own. A small summary goes there for the phone page, and you can turn that off.
 - If you use Studio or have a brief read, those clips and that text go to Claude.
 
@@ -123,9 +140,9 @@ Start with none of it. Add a part when you want it, and the app walks you throug
 
 ```mermaid
 flowchart LR
-  subgraph mac [Your Mac]
+  subgraph pc [Your computer]
     app[UGC Ledger] --- data[(Your data)]
-    app --- key[(Keychain)]
+    app --- key[(Sign-ins)]
     app <--> claude[Claude Code and the video editor]
   end
   app <--> yt[YouTube and TikTok]
@@ -134,13 +151,13 @@ flowchart LR
   server --> phone[Phone page and media kit]
 ```
 
-The whole interface is one web page, `app/index.html`, with no frameworks. A small Swift app gives it a window, files, sign-ins and notifications.
+The whole interface is one web page, `app/index.html`, with no frameworks. A small Swift app on the Mac, and a small Electron app on Windows, give it a window, files, sign-ins and notifications.
 
 ## Build it yourself
 
 [![Checks](https://github.com/JynnFPS/ugc-ledger-app/actions/workflows/check.yml/badge.svg)](https://github.com/JynnFPS/ugc-ledger-app/actions/workflows/check.yml)
 
-You need Apple's Command Line Tools. The installer offers them if they're missing.
+On a Mac you need Apple's Command Line Tools. The installer offers them if they're missing.
 
 ```bash
 git clone https://github.com/JynnFPS/ugc-ledger-app.git
@@ -148,7 +165,16 @@ cd ugc-ledger-app
 bash install.sh
 ```
 
-Every change is built and opened on both kinds of Mac, and put through more than 700 checks. [The guide](GUIDE.md#for-developers) says which file does what and how to run them.
+On Windows you need [Node.js](https://nodejs.org).
+
+```bash
+git clone https://github.com/JynnFPS/ugc-ledger-app.git
+cd ugc-ledger-app/windows
+npm install
+npm start
+```
+
+Every change is built and opened on both kinds of Mac and on Windows, and put through more than 1,100 checks. [The guide](GUIDE.md#for-developers) says which file does what and how to run them.
 
 ## Stuck?
 

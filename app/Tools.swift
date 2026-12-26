@@ -145,6 +145,8 @@ final class Tools {
                 var e: [String: Any] = ["kind": "kit"]; e["error"] = err; self?.event(e)
             }
         case "ask": ask(m)
+        case "finds": finds(m)
+        case "findsStop": findsStop()
         case "stopAsk": if let id = m["id"] as? String { asks[id]?.terminate() }
         case "readDoc": readDoc()
         case "thumbs": thumbs(m)
@@ -282,7 +284,7 @@ final class Tools {
         event(["kind": "edit", "cid": cid, "type": "start"])
     }
 
-    // Your client chats from the Claude app's Code sidebar: each one already has that
+    // Your client chats from the Claude app's Code sidebar (one per client): each one already has that
     // client's rules and history. Read-only: the app's own session records, newest chat per title, only chats
     // in the editing root that were started for a client (spawned from another chat, or named after a client
     // folder), and only when Claude Code's transcript for it exists so it can be resumed.

@@ -1,6 +1,6 @@
 // UGC Ledger: a small Mac app for tracking UGC campaigns, posts and earnings.
-// A normal Mac window around a web page (index.html, bundled in the app).
-// No server: the page hands its data to this file, which keeps it in
+// A normal Mac window around a web page (index.html, bundled in the app), the same way
+// Morning Focus is built. No server: the page hands its data to this file, which keeps it in
 //   ~/Library/Application Support/UGC Ledger/data.json
 // and keeps backups in the backups/ folder next to it:
 //   data-YYYY-MM-DD.json          your data as it was before the first change that day (last 30 kept)
@@ -57,7 +57,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     var social: Social!
     var tools: Tools!
     let notifier = Notifier()
+    lazy var bar = MenuBar(run: { [weak self] in self?.bring($0) }, quit: { [weak self] in self?.quit() })   // see MenuBar.swift
     let media = MediaFiles()   // what the editor plays, see Timeline.swift
+    var awake: NSObjectProtocol?, beat: Timer?   // see keepGoing
     var readyToClose = false   // set once the page's last edits are on disk
 
     static func main() {
@@ -115,14 +117,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         web.frame = container.bounds
         web.autoresizingMask = [.width, .height]
         container.addSubview(web)
-        let strip = TitlebarDragStrip(frame: NSRect(x: 90, y: size.height - 40, width: size.width - 90 - 56, height: 40))
+        let strip = TitlebarDragStrip(frame: NSRect(x: 90, y: size.height - 28, width: size.width - 90, height: 28))
         strip.autoresizingMask = [.width, .minYMargin]
         container.addSubview(strip)
         window.contentView = container
 
         loadPage()
+        keepGoing()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    // macOS pauses a page's own timers while its window is covered, hidden or on a dark screen, so stats stopped
+    // coming in and reminders came late. This one keeps time instead (the Mac can still sleep), and also runs right
+    // after the Mac wakes. The page does nothing with it while its own timers are running: see ledgerTick.
+    func keepGoing() {
+        awake = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Keeping your numbers up to date")
+        let tick: @MainActor () -> Void = { [weak self] in self?.web.evaluateJavaScript("window.ledgerTick && window.ledgerTick(); true", completionHandler: nil) }
+        let t = Timer(timeInterval: 60, repeats: true) { _ in MainActor.assumeIsolated { tick() } }
+        t.tolerance = 15; RunLoop.main.add(t, forMode: .common); beat = t
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 15) { MainActor.assumeIsolated { tick() } }   // once the network is back
+        }
     }
 
     // (Re)loads the page with the data that's on disk right now. Used at launch, for View > Reload and
@@ -141,7 +157,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     // Messages from the page: {save: "<json>"}, {snapshot: "import"|"wipe"}, {theme: "dark"|"light"},
     // {exportFile: {name, text}}, {importFile: true}, {social: {op, …}} (linked accounts, see Social.swift),
     // {tool: {op, …}} (the Editing and DMs tabs, see Tools.swift), {notify: {title, body, id}},
-    // {pdf: {name, html}} (a payout statement, see Extras.swift)
+    // {pdf: {name, html}} (a payout statement, see Extras.swift), {bar: {on, info, todo, more}} (the menu bar)
     func userContentController(_ uc: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let body = message.body as? [String: Any] else { return }
         if let json = body["save"] as? String {
@@ -155,6 +171,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         if body["importFile"] as? Bool == true { importFile() }
         if let s = body["social"] as? [String: Any] { social.handle(s) }
         if let t = body["tool"] as? [String: Any] { tools.handle(t) }
+        if let b = body["bar"] as? [String: Any] { bar.show(b) }
         if let n = body["notify"] as? [String: Any], let title = n["title"] as? String {
             notifier.show(title: title, body: n["body"] as? String ?? "", id: n["id"] as? String ?? UUID().uuidString)
         }
@@ -329,8 +346,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     }
 
     @objc func reloadPage() { flush { self.loadPage() } }
+    // From the menu bar: the window comes forward, then the page does it.
+    func bring(_ cmd: String) {
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        if !cmd.isEmpty { command(cmd) }
+    }
+    func command(_ cmd: String) { web.evaluateJavaScript("window.ledgerCommand && window.ledgerCommand('\(cmd)'); true", completionHandler: nil) }
     @objc func send(_ sender: NSMenuItem) {
-        if let cmd = sender.representedObject as? String { web.evaluateJavaScript("window.ledgerCommand && window.ledgerCommand('\(cmd)'); true", completionHandler: nil) }
+        if let cmd = sender.representedObject as? String { command(cmd) }
     }
 
     func buildMenu() {
@@ -376,6 +401,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             item("Select All", "a", #selector(NSText.selectAll(_:))),
         ])
         _ = menu("View", [item("Reload", "r", #selector(reloadPage), target: self)])
+        let pages = [("Home", "overview"), ("Studio", "studio"), ("Videos", "analytics"), ("Campaigns", "campaigns"), ("Calendar", "plan"), ("Earnings", "earnings"), ("Auto-DMs", "dms")]
+        _ = menu("Go", [command("Search…", "k", "find"), command("Back", "[", "back"), .separator()]
+            + pages.enumerated().map { n, p in command(p.0, "\(n + 1)", "go:\(p.1)") })
         let win = menu("Window", [
             item("Close", "w", #selector(NSWindow.performClose(_:))),
             item("Minimize", "m", #selector(NSWindow.performMiniaturize(_:))),

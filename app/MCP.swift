@@ -5,7 +5,7 @@ import Foundation
 enum LedgerMCP {
     static let tools: [[String: Any]] = [
         ["name": "ledger_campaigns", "description": "UGC campaigns: status, pay rules (base pay, per 1,000 views, bonuses by views), content rules, posts per day, posting times, and what's been paid.", "inputSchema": ["type": "object", "properties": [String: Any]()]],
-        ["name": "ledger_videos", "description": "Posted videos with views, likes, comments, campaign, platform, date and link. Newest first unless sorted by views.", "inputSchema": ["type": "object", "properties": [
+        ["name": "ledger_videos", "description": "Posted videos with views, likes, comments, skipRate (percent who left in the first 3 seconds, lower is better), watchSecs (average seconds watched), campaign, platform, date and link. Newest first unless sorted by views.", "inputSchema": ["type": "object", "properties": [
             "campaign": ["type": "string", "description": "Only this campaign (part of its name)"], "days": ["type": "integer", "description": "Only videos posted in the last N days"],
             "sort": ["type": "string", "enum": ["newest", "views"]], "limit": ["type": "integer", "description": "Default 30, at most 200"]] as [String: Any]]],
         ["name": "ledger_studio", "description": "Videos being worked on (to edit, to grade, ready to post, scheduled) and what's planned in the calendar.", "inputSchema": ["type": "object", "properties": [String: Any]()]],
@@ -34,11 +34,11 @@ enum LedgerMCP {
             if let n = a["days"] as? Int, n > 0 { let from = f.string(from: Date().addingTimeInterval(-Double(n) * 86400)); v = v.filter { ($0["postedOn"] as? String ?? "") >= from } }
             if a["sort"] as? String == "views" { v.sort { number($0["views"]) > number($1["views"]) } } else { v.sort { ($0["postedOn"] as? String ?? "") > ($1["postedOn"] as? String ?? "") } }
             return ["total": v.count, "videos": v.prefix(max(1, min(200, a["limit"] as? Int ?? 30))).map { x -> [String: Any] in
-                var r = pick(x, ["title", "platform", "postedOn", "views", "likes", "comments", "shares", "url", "secs", "topic", "hook"]); r["campaign"] = named(x); return r
+                var r = pick(x, ["title", "platform", "postedOn", "views", "likes", "comments", "shares", "skipRate", "watchSecs", "trial", "url", "secs", "topic", "hook"]); r["campaign"] = named(x); return r
             }] as [String: Any]
         case "ledger_studio":
             return ["studio": list("studio").map { x -> [String: Any] in
-                var r = pick(x, ["title", "caption", "when", "ok", "posted", "made"]); r["campaign"] = named(x)
+                var r = pick(x, ["title", "caption", "when", "ok", "posted", "made", "trial", "stats"]); r["campaign"] = named(x)
                 r["edited"] = (x["out"] as? String ?? "") != ""; r["score"] = (x["grade"] as? [String: Any])?["score"]; r["posting"] = (x["job"] as? [String: Any])?["status"]; return r
             }, "planned": list("plans").filter { ($0["postId"] as? String ?? "").isEmpty }.map { x -> [String: Any] in var r = pick(x, ["title", "date", "script"]); r["campaign"] = named(x); return r }] as [String: Any]
         default: return nil

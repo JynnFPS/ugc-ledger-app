@@ -1,6 +1,6 @@
 # The DMs page, the app's real Swift code and the real server together, with a fake Instagram behind it.
 # Nothing leaves this Mac. Run: DM_SERVER=<the instagram-auto-dm folder> python3 tests/dmlive.py
-import asyncio, hashlib, hmac, json, os, pathlib, random, subprocess, tempfile, urllib.request
+import asyncio, hashlib, hmac, sqlite3, json, os, pathlib, random, subprocess, tempfile, urllib.request
 HERE = pathlib.Path(__file__).resolve().parent; exec((HERE / "deeptest.py").read_text().split("async def main():")[0])
 SERVER = pathlib.Path(os.environ["DM_SERVER"]).expanduser().resolve(); ME = "17840000000000001"
 MAIN = """import Cocoa
@@ -33,7 +33,7 @@ async def main():
                     end = asyncio.get_event_loop().time() + ms / 1000
                     while asyncio.get_event_loop().time() < end:
                         for m in await pg.evaluate("(() => { const n = window.__N__ || 0, a = window.__MSGS__; window.__N__ = a.length; return a.slice(n); })()"):
-                            if m.get("tool", {}).get("op") in ("dmRead", "dmSave", "dmToken"): br.stdin.write((json.dumps(m["tool"]) + "\n").encode())
+                            if m.get("tool", {}).get("op") in ("dmRead", "dmSave", "dmToken", "dmLedger"): br.stdin.write((json.dumps(m["tool"]) + "\n").encode())
                         try: await pg.evaluate(json.loads(await asyncio.wait_for(br.stdout.readline(), .04))[0])
                         except asyncio.TimeoutError: pass
                 for _ in range(100):
@@ -59,6 +59,8 @@ async def main():
                 for t, want in [("results", "DMs sent")]:
                     await pg.evaluate("au.asked.clear()"); await pg.click(f"[data-tabs] [data-t={t}]"); await pump(400); check(f"live: a real comment shows in {t}", want in await txt("#auBody"), await txt("#auBody"))
                 check("live: it was answered and counted", (await pg.evaluate("auGet('stats', 7)"))["dmsSent"] >= 1 and "zebra" in await txt("#auBody"), await txt("#auBody"))
+                db = sqlite3.connect(d / "t.db"); db.executescript(f"INSERT INTO links (code, account_id, ig_user_id, post_id, url) VALUES ('q1', '{ME}', '555', 'new1', 'https://example.com'); INSERT INTO link_clicks (code) VALUES ('q1'); INSERT INTO link_clicks (code) VALUES ('q1');"); db.close()
+                await pg.evaluate("u => { S.settings.dmSource = 'deployed'; S.settings.dmUrl = u; dmLedger(); }", base); await pump(); got = await pg.evaluate("[...dmInfo.by.values()].map((x) => [x.clicks, [...(x.days || [])], today()])"); check("live: a link click reaches the app on the right day, once", any(c == 1 and dd == [[t, 1]] for c, dd, t in got), got); await pg.evaluate("S.settings.dmSource = 'local'")
                 (d / "dm/.env").write_text("DASHBOARD_PASSWORD=changed\n"); await pg.evaluate("au.asked.clear(); au.data.clear(); au.tab = 'results'; dms()"); await pump(); check("live: a changed password is explained", "password has changed" in await txt("#auBody"), await txt("#auBody"))
                 check("live: no page errors", not errs, errs); await b.close()
         finally: br.kill(); srv.terminate(); srv.wait()

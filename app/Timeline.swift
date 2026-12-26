@@ -60,12 +60,13 @@ extension Tools {
         return ((try? FM.contentsOfDirectory(atPath: dir.path)) ?? []).filter { VIDEO_EXT.contains(($0 as NSString).pathExtension.lowercased()) && ($0 as NSString).deletingPathExtension.range(of: "^" + NSRegularExpression.escapedPattern(for: String(stem[..<r.lowerBound])) + "_v\\d{1,4}$", options: .regularExpression) != nil }.map { dir.appendingPathComponent($0).path }
     }
 
-    // Runs `ugc timeline …`: each line it prints, then how it went.
-    private func ugc(_ args: [String], line: @escaping (String) -> Void = { _ in }, done: @escaping (Bool, String) -> Void) -> Process? {
+    // Runs `ugc timeline …` (or another of its tools): each line it prints, then how it went.
+    func ugc(_ args: [String], tool what: String = "timeline", line: @escaping (String) -> Void = { _ in }, done: @escaping (Bool, String) -> Void) -> Process? {
         let tool = expand(UGC)
-        guard FM.isExecutableFile(atPath: tool) else { done(false, "The ugc-editor isn't installed on this Mac, so this video can't be opened here."); return nil }
+        guard FM.isExecutableFile(atPath: tool) else { done(false, what == "timeline" ? "The ugc-editor isn't installed on this Mac, so this video can't be opened here." : "This needs the ugc-editor, which isn't installed on this Mac."); return nil }
         let p = Process(), out = Pipe(), err = Pipe()
-        p.executableURL = URL(fileURLWithPath: tool); p.arguments = ["timeline"] + args; p.environment = toolEnv()
+        p.executableURL = URL(fileURLWithPath: tool); p.arguments = [what] + args
+        p.environment = toolEnv().merging(["PYTHONUNBUFFERED": "1"]) { _, b in b }
         p.standardInput = FileHandle.nullDevice; p.standardOutput = out; p.standardError = err
         do { try p.run() } catch { done(false, error.localizedDescription); return nil }
         DispatchQueue.global(qos: .userInitiated).async {
@@ -171,6 +172,7 @@ extension Tools {
             }
             var e: [String: Any] = ["type": "open", "t": t, "draft": draft, "sources": (o["sources"] as? [String: Any] ?? [:]).compactMapValues { x in link(x, ["video", "strip"]) }]
             e["music"] = link(o["music"], ["audio"])
+            e["fixed"] = o["fixed"] as? [String] ?? []
             let font = URL(fileURLWithPath: expand("~/.claude/skills/ugc-editor/assets/fonts/TikTokSans-Variable.ttf"))
             if FM.fileExists(atPath: font.path) { e["font"] = self.media.offer(font) }
             say(e)

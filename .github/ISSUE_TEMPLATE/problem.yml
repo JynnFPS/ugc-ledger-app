@@ -15,10 +15,10 @@ body:
     id: version
     attributes:
       label: Version
-      description: In the UGC Ledger menu, About UGC Ledger.
-      placeholder: 2.19.2
+      description: On a Mac, in the UGC Ledger menu, About UGC Ledger. On Windows, in Settings > Apps > Installed apps.
+      placeholder: "2.30"
   - type: input
     id: mac
     attributes:
-      label: Your Mac
-      placeholder: MacBook Air M2, macOS 15
+      label: Your computer
+      placeholder: MacBook Air M2 with macOS 15, or Windows 11
