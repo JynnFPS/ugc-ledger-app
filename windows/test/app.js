@@ -75,6 +75,8 @@ const data = () => JSON.parse(fs.readFileSync(path.join(S, "data.json"), "utf8")
     await send({ op: "studioGrade", id: v.id, path: v.out, root: slash(root), system: "Grade it.", prompt: "Grade this", schema: '{"type":"object","properties":{"a":{"type":"string"}},"required":["a"]}' }); a = await until(() => pg.evaluate("window.__ev.find((e) => e.type === 'grade') || null"), 60000); check("and so does a video to grade", say(a?.text), a);
     await send({ op: "mcpAdd" }); a = await until(() => pg.evaluate("window.__ev.find((e) => e.kind === 'mcp') || null"), 60000); check("connects your numbers to Claude Code", a && a.ok === true, a);
     await send({ op: "claudeLogin" }); await wait(9000); desktop("9-claude-sign-in");
+    const open = spawnSync("tasklist", ["/V", "/FO", "CSV"], { encoding: "utf8" }).stdout; check("signing in to Claude opens its own window", /Sign in to Claude/.test(open) || /claude/i.test(open));
+    for (const x of [["/FI", "WINDOWTITLE eq Sign in to Claude*"], ["/IM", "claude.exe"], ["/IM", "msedge.exe"]]) spawnSync("taskkill", ["/F", "/T", ...x]);   // only on the test machine: left open, they'd keep this test from ending
   }
 
   // Closing keeps what you were typing; a second copy never opens; a damaged file doesn't lose anything

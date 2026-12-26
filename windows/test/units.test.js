@@ -49,3 +49,4 @@ test("no Mac wording in the Windows page, and the Mac page keeps its own", () =>
   const { convert, LEFT, shown } = require("../page"), src = [path.join(__dirname, "..", ".."), path.join(__dirname, "..", "..", "app")].map((d) => path.join(d, "index.html")).find(fs.existsSync), mac = fs.readFileSync(src, "utf8"), win = convert(mac);
   assert.equal(LEFT.test(shown(win)), false); assert.match(mac, /Show in Finder/); assert.match(win, /Show in folder/); assert.throws(() => convert(mac.replace("Show in Finder", "Reveal")), /no longer says/); assert.throws(() => convert(mac.replace("<title>UGC Ledger</title>", "<title>UGC Ledger for macOS</title>")), /Still says Mac/);
 });
+test("the Mac and Windows apps carry the same version", () => { const mac = fs.readFileSync(path.join(__dirname, "..", "..", "build.sh"), "utf8").match(/ShortVersionString<\/key><string>([\d.]+)</)[1]; assert.equal(require("../package.json").version.replace(/\.0$/, ""), mac); });

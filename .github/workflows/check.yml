@@ -71,6 +71,7 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
       - name: Install it and use the installed app
+        timeout-minutes: 6
         working-directory: windows
         shell: pwsh
         run: |
@@ -85,6 +86,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           claude mcp get ugc-ledger
       - name: Update it while it's open, then uninstall it. Your data stays both times
+        timeout-minutes: 4
         shell: pwsh
         run: |
           $data = "$env:APPDATA\UGC Ledger"; $dir = "$env:LOCALAPPDATA\Programs\ugc-ledger"
