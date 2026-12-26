@@ -1,7 +1,7 @@
 // Runs Claude Code: editing chats, one-off questions, and what "Is everything working?" can see. A port of the
 // Claude half of Tools.swift. Prompts go in through the program's input, never through a shell.
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
-const { WIN, APPDATA, parse, isObj, str, expand, show, isDir, isFile, real, same, inside, findClaude, toolEnv, run, stop } = require("./core");
+const { WIN, APPDATA, Secret, parse, isObj, str, expand, show, isDir, isFile, real, same, inside, findClaude, toolEnv, run, stop } = require("./core");
 const NONE = "Couldn't find the claude command. Install Claude Code, then try again.", QUIET = "Claude didn't answer. Open Claude Code once to check you're signed in.";
 const SKILL = path.join(os.homedir(), ".claude", "skills", "ugc-editor"), ID = /^[A-Za-z0-9-]{8,64}$/;
 // The video editor's own Python. It isn't made for Windows yet, so this is only there if someone set it up.
@@ -48,7 +48,7 @@ module.exports = function claude({ emit, openTerminal, notes }) {
     });
   }
   function health(m) {
-    const root = expand(str(m.root)), done = (signedIn) => emit({ kind: "health", claude: !!findClaude(), signedIn, skill: !!editor(), root: !!m.root && isDir(root), keychain: true, notes: notes() });
+    const root = expand(str(m.root)), done = (signedIn) => emit({ kind: "health", claude: !!findClaude(), signedIn, skill: !!editor(), root: !!m.root && isDir(root), keychain: (Secret.read("dm.server"), !Secret.locked), notes: notes() });
     let over = false; const once = (x) => { if (!over) { over = true; done(x); } }, p = start(["auth", "status"], { done: (_c, out) => { const o = parse(out); once(isObj(o) && o.loggedIn === true); } });   // only yes or no goes to the page
     if (!p) once(false); else setTimeout(() => stop(p), 20e3);
   }

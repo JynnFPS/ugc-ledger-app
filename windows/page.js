@@ -15,6 +15,7 @@ const WORDS = [
   ["⇧⌘", "Ctrl+Shift+"], ["⌘", "Ctrl+"], ["Command-", "Ctrl+"],
   ["the Mac app", "the app"], ["this Mac", "this computer"], ["This Mac", "This computer"], ["a new Mac", "a new computer"],
 ];
+const FONT = /-apple-system(?=,)/g;   // Windows' own font in its place, everywhere the page names the Mac's
 const LEFT = /\bMacs?\b|macOS|Keychain|Finder\b|\bTerminal\b|AirDrop|System Settings|menu bar|[⌘⇧⌥]/;
 // The window's own buttons sit at the top right, so that strip is what you drag it by, and full-screen views start below it.
 const CSS = `<style>
@@ -26,6 +27,7 @@ const CSS = `<style>
 const shown = (html) => html.split("\n").filter((l) => !/^\s*(\/\/|\/\*)/.test(l)).map((l) => l.replace(/\/\*.*?\*\//g, "").replace(/(^|\s)\/\/ .*$/, "")).join("\n").replace(/<!--[\s\S]*?-->/g, "");
 function convert(html) {
   for (const [a, b] of WORDS) { if (!html.includes(a) && !["Command-", "a new Mac", "This Mac"].includes(a)) throw new Error(`The page no longer says: ${a}`); html = html.split(a).join(b); }
+  if (!FONT.test(html)) throw new Error("The page no longer names its font."); html = html.replace(FONT, "'Segoe UI Variable Text', 'Segoe UI'");
   const bad = shown(html).split("\n").filter((l) => LEFT.test(l)).map((l) => l.slice(Math.max(0, l.search(LEFT) - 50), l.search(LEFT) + 60).trim()); if (bad.length) throw new Error("Still says Mac:\n  " + bad.join("\n  "));
   if (!html.includes("</head>")) throw new Error("No </head> to put the window's styles in."); return html.replace("</head>", () => CSS + "\n<!--LEDGER-->\n</head>");
 }

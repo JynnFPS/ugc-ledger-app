@@ -21,7 +21,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Build
         run: ./build.sh "$RUNNER_TEMP/UGC Ledger.app"
       - name: Open it as a new person and see that it stays open
@@ -38,14 +38,14 @@ jobs:
       fail-fast: false
       matrix:
         suites: [fast, studiotest findtest paytest, dmtest looktest hooktest sharetest, pagetest atttest trialtest, edtest cleartest findstest]
-    runs-on: macos-15
+    runs-on: ubuntu-latest   # they only need a browser
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - run: pip install playwright && playwright install chromium
+      - run: pip install playwright && playwright install --with-deps chromium
       - name: Run the checks
         run: |
           set -o pipefail
@@ -56,8 +56,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
@@ -74,13 +74,32 @@ jobs:
         working-directory: windows
         shell: pwsh
         run: |
+          npm install -g @anthropic-ai/claude-code
+          $env:LEDGER_TEST_CLAUDE = '1'
           Start-Process -Wait .\dist\UGC-Ledger-Setup.exe -ArgumentList '/S'
           $exe = Join-Path $env:LOCALAPPDATA 'Programs\ugc-ledger\UGC Ledger.exe'
           if (-not (Test-Path $exe)) { $exe = (Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'UGC Ledger.exe' | Select-Object -First 1).FullName }
           Write-Host "Installed at $exe"
           Get-Process 'UGC Ledger' -ErrorAction SilentlyContinue | Stop-Process -Force
           node test/app.js "$exe"
-          exit $LASTEXITCODE
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          claude mcp get ugc-ledger
+      - name: Update it while it's open, then uninstall it. Your data stays both times
+        shell: pwsh
+        run: |
+          $data = "$env:APPDATA\UGC Ledger"; $dir = "$env:LOCALAPPDATA\Programs\ugc-ledger"
+          New-Item -ItemType Directory -Force $data | Out-Null; Set-Content "$data\data.json" '{"campaigns":[],"posts":[],"made":"up"}'
+          Start-Process "$dir\UGC Ledger.exe"; Start-Sleep 8
+          if (-not (Get-Process 'UGC Ledger' -ErrorAction SilentlyContinue)) { throw 'It did not stay open.' }
+          Start-Process -Wait windows\dist\UGC-Ledger-Setup.exe -ArgumentList '/S'
+          if (-not (Test-Path "$dir\UGC Ledger.exe")) { throw 'The update went missing.' }
+          if ((Get-Content -Raw "$data\data.json") -notmatch 'campaigns') { throw 'The update lost the data.' }
+          Get-Process 'UGC Ledger' -ErrorAction SilentlyContinue | Stop-Process -Force
+          $u = Get-ChildItem $dir -Filter 'Uninstall*.exe' | Select-Object -First 1
+          Start-Process -Wait $u.FullName -ArgumentList '/S'; Start-Sleep 5
+          if (Test-Path "$dir\UGC Ledger.exe") { throw 'It is still installed.' }
+          if ((Get-Content -Raw "$data\data.json") -notmatch 'campaigns') { throw 'Uninstalling lost the data.' }
+          Write-Host 'Updated and uninstalled. The data is still there.'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

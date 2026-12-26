@@ -5,6 +5,8 @@ const { _electron } = require("playwright"), fs = require("node:fs"), os = requi
 const exe = process.argv[2], WIN = process.platform === "win32", box = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "ul-app-"))), F = (n) => path.join(__dirname, "files", n), shots = path.join(__dirname, "shots"), S = path.join(box, "UGC Ledger");
 let bad = 0, n = 0; const check = (name, ok, info) => { n++; if (!ok) bad++; console.log(`${ok ? "PASS" : "FAIL"} ${name}${!ok && info !== undefined ? `  [${typeof info === "string" ? info : JSON.stringify(info)}]` : ""}`); };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), until = async (f, ms = 15000) => { const end = Date.now() + ms; for (;;) { const x = await f(); if (x || Date.now() > end) return x; await wait(100); } };
+// What's really on the screen, with Windows' own buttons on the window.
+const desktop = (name) => { if (WIN) spawnSync("powershell", ["-NoProfile", "-Command", `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save('${path.join(shots, name + ".png")}')`]); };
 const data = () => JSON.parse(fs.readFileSync(path.join(S, "data.json"), "utf8")), slash = (p) => p.replace(/\\/g, "/");
 
 (async () => {
@@ -62,6 +64,18 @@ const data = () => JSON.parse(fs.readFileSync(path.join(S, "data.json"), "utf8")
   await app.evaluate(({ dialog }, f) => { dialog.showSaveDialog = async () => ({ filePath: f }); }, path.join(box, "backup.json")); await pg.evaluate("ACTS.exportJSON()"); check("exports a backup", await until(() => { try { return JSON.parse(fs.readFileSync(path.join(box, "backup.json"), "utf8")); } catch { return false; } }));
   await pg.evaluate(`(() => { window.__pdf = null; window.ledgerPdf = (ok, e) => { window.__pdf = [ok, e]; }; nativeBridge().postMessage({ pdf: { name: "s.pdf", html: "<!doctype html><style>*{margin:0}.sheet{width:816px;height:1056px;background:#eef}</style><div class=sheet>One</div><div class=sheet>Two</div>" } }); })()`); const said = await until(() => pg.evaluate("window.__pdf"), 30000), pdf = fs.existsSync(env.UGC_LEDGER_PDF) ? fs.readFileSync(env.UGC_LEDGER_PDF, "latin1") : ""; check("makes a payout statement, one sheet a page", said && said[0] === true && (pdf.match(/\/Type\s*\/Page\b(?!s)/g) || []).length === 2, [said, (pdf.match(/\/Type\s*\/Page\b(?!s)/g) || []).length]);
   await pg.evaluate("S.settings.theme = 'dark'; commit(); document.documentElement.dataset.theme = 'dark'; nativeBridge().postMessage({ theme: 'dark' }); view = 'overview'; render()"); await wait(500); await shot(app, "7-dark");
+
+  desktop("8-desktop-dark"); await pg.evaluate("S.settings.theme = 'light'; commit(); document.documentElement.dataset.theme = 'light'; nativeBridge().postMessage({ theme: 'light' })"); await wait(500); desktop("8-desktop-light");
+  check("uses a font this computer has", !WIN || await pg.evaluate("document.fonts.check('14px \\"Segoe UI\\"') && getComputedStyle(document.body).fontFamily.includes('Segoe UI')"));
+
+  // Claude Code, where it's installed for the test (signed out, so it can only say so)
+  if (process.env.LEDGER_TEST_CLAUDE) {
+    await send({ op: "health", root: slash(root) }); const h = await ev("(e) => e.kind === 'health'"); check("finds Claude Code, and sees it's signed out", h && h.claude === true && h.signedIn === false, h);
+    const say = (e) => /log ?in|api key|auth|credential/i.test(e || ""); await send({ op: "ask", id: "q1", system: "Answer briefly.\nTwo lines, a \"quote\" & 100% <fine>.", prompt: "Say hi", schema: '{"type":"object","properties":{"a":{"type":"string"}},"required":["a"]}' }); let a = await until(() => pg.evaluate("window.__ev.find((e) => e.kind === 'ask') || null"), 60000); check("a question reaches Claude", say(a?.error), a);
+    await send({ op: "studioGrade", id: v.id, path: v.out, root: slash(root), system: "Grade it.", prompt: "Grade this", schema: '{"type":"object","properties":{"a":{"type":"string"}},"required":["a"]}' }); a = await until(() => pg.evaluate("window.__ev.find((e) => e.type === 'grade') || null"), 60000); check("and so does a video to grade", say(a?.text), a);
+    await send({ op: "mcpAdd" }); a = await until(() => pg.evaluate("window.__ev.find((e) => e.kind === 'mcp') || null"), 60000); check("connects your numbers to Claude Code", a && a.ok === true, a);
+    await send({ op: "claudeLogin" }); await wait(9000); desktop("9-claude-sign-in");
+  }
 
   // Closing keeps what you were typing; a second copy never opens; a damaged file doesn't lose anything
   await pg.evaluate("S.campaigns[0].name = 'Typed just now'; unsaved = true"); await app.close(); check("closing saves the last change", data().campaigns[0].name === "Typed just now"); errs = errs.filter((e) => !/status of 404/.test(e)); check("no errors in the page", !errs.length, errs);
