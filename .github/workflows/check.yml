@@ -37,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suites: [fast, studiotest findtest paytest, dmtest looktest hooktest sharetest, pagetest atttest trialtest, edtest cleartest findstest]
+        suites: [fast, studiotest findtest paytest, dmtest looktest hooktest sharetest, pagetest atttest trialtest, edtest cleartest findstest starttest]
     runs-on: ubuntu-latest   # they only need a browser
     timeout-minutes: 15
     steps:

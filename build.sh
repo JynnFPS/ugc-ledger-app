@@ -36,8 +36,8 @@ cat > "$APP/Contents/Info.plist" <<IP
   <key>CFBundleIdentifier</key><string>com.jynn.ugcledger</string>
   <key>CFBundleExecutable</key><string>UGCLedger</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleVersion</key><string>41</string>
-  <key>CFBundleShortVersionString</key><string>2.30</string>
+  <key>CFBundleVersion</key><string>42</string>
+  <key>CFBundleShortVersionString</key><string>2.30.1</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.finance</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>

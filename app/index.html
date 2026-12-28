@@ -1167,7 +1167,13 @@ const round2 = (n) => Math.round(n * 100) / 100;
 const safeUrl = (u) => { const s = String(u ?? "").trim(); return /^https?:\/\/\S+$/i.test(s) ? s : ""; };
 
 /* ================= state ================= */
-let S = load();
+let S;
+try { S = load(); } catch (e) {   // never a blank window: say what happened. Nothing is saved from here, so the file stays as it was.
+  const m = document.querySelector("main"), p = document.createElement("p"); p.style.cssText = "padding:48px;line-height:1.6;max-width:60ch";
+  p.textContent = `UGC Ledger couldn't open your data, so nothing was changed. It's still saved on this computer. Try the newest version of the app. What went wrong: ${e && e.message || e}`;
+  if (m) m.replaceChildren(p);
+  throw e;
+}
 let view = "overview";
 let postFilter = { platform: "all", q: "", campaign: "all" };
 let openCampaign = null;
@@ -3820,7 +3826,7 @@ const shotStart = (i, t = ed.t) => t.shots.slice(0, i).reduce((n, s) => n + s.fr
 const edTotal = (t = ed.t) => t.shots.reduce((n, s) => n + s.frames, 0);
 const shotAt = (f, t = ed.t) => { const e = shotEnds(t), i = e.findIndex((x) => f < x); return i < 0 ? e.length - 1 : i; };
 const edPiece = () => ed.sel && (ed.sel.k === "s" ? ed.t.shots : ed.t.texts).find((x) => x.id === ed.sel.id);
-const oneLine = (s) => String(s).replace(/\s+/g, " ").trim();
+function oneLine(s) { return String(s).replace(/\s+/g, " ").trim(); }   // used while your data loads, before this line runs
 const clock = (f) => { const s = f / TF; return s >= 60 ? `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}` : s.toFixed(1); };
 const edSend = (op, x = {}) => { const v = edV(); if (v) toolSend({ op, id: v.id, path: v.out, root: S.settings.editorRoot, ...x }); };
 
